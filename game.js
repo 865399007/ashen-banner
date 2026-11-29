@@ -52,6 +52,20 @@ function appendCommanderStats(panel,name,rows){
  section.append(title,list);panel.append(section);
 }
 const statNumber=value=>Number(value.toFixed(2));
+function offerLock(button,locked){
+  button.className='offer-lock';
+  button.setAttribute('aria-pressed',String(!!locked));
+  button.setAttribute('aria-label',locked?'解锁商品':'锁定商品');
+  button.title=button.getAttribute('aria-label');
+  const icon=document.createElement('canvas');icon.width=icon.height=48;
+  const c=icon.getContext('2d');c.scale(2,2);
+  c.fillStyle=c.strokeStyle=locked?'#efd094':'#e4d7c4';c.lineWidth=2;c.lineCap='round';
+  c.beginPath();c.moveTo(8,11);c.lineTo(8,8);
+  c.arc(12,8,4,Math.PI,locked?Math.PI*2:-.55);
+  if(locked)c.lineTo(16,11);c.stroke();
+  c.fillRect(5,11,14,10);c.fillStyle='#453b31';c.fillRect(11,14,2,4);
+  icon.setAttribute('aria-hidden','true');button.append(icon);
+}
 class Battle extends Phaser.Scene{
  preload(){
    for(const {id} of mountRoster){
@@ -104,14 +118,14 @@ class Battle extends Phaser.Scene{
    if(!width||!height)return;
    // Fit a portrait combat view, revealing more terrain on the longer axis.
    // At the arena edges the finite background must still cover the canvas.
-   const fitScale=Math.max(Math.min(width/portraitWorldWidth,height/480),width/960,height/600);
+   const fitScale=Math.max(Math.min(width/portraitWorldWidth,height/480),width/arena.width,height/arena.height);
    const phoneLandscape=typeof wx!=='undefined'&&typeof wx.createCanvas==='function'&&width>height&&height<=540;
    const worldScale=phoneLandscape?fitScale*1.4:fitScale;
    const density=Math.min(window.devicePixelRatio||1,3,Math.sqrt(4000000/(width*height)));
    const pixelsW=Math.max(1,Math.round(width*density));
    const pixelsH=Math.max(1,Math.round(height*density));
    this.scale.resize(pixelsW,pixelsH);
-   this.cameras.main.setSize(pixelsW,pixelsH).setZoom(worldScale*pixelsW/width,worldScale*pixelsH/height).setBounds(0,0,960,600).centerOn(this.hero?.x??480,this.hero?.y??300);
+   this.cameras.main.setSize(pixelsW,pixelsH).setZoom(worldScale*pixelsW/width,worldScale*pixelsH/height).setBounds(arena.left,arena.top,arena.width,arena.height).centerOn(this.hero?.x??480,this.hero?.y??300);
  };
  fitViewport();new ResizeObserver(fitViewport).observe($('field'));
  // Moving a desktop window between monitors can change DPR without resizing it.
@@ -383,14 +397,14 @@ class Battle extends Phaser.Scene{
  }
  spawn(boss=false,elite=false,forcedSkin=null){
    const camera=this.cameras.main;
-   const width=Math.min(960,camera.width/camera.zoomX),height=Math.min(600,camera.height/camera.zoomY);
-   const left=Phaser.Math.Clamp(this.hero.x-width/2,0,960-width);
-   const top=Phaser.Math.Clamp(this.hero.y-height/2,0,600-height);
+   const width=Math.min(arena.width,camera.width/camera.zoomX),height=Math.min(arena.height,camera.height/camera.zoomY);
+   const left=Phaser.Math.Clamp(this.hero.x-width/2,arena.left,arena.right-width);
+   const top=Phaser.Math.Clamp(this.hero.y-height/2,arena.top,arena.bottom-height);
    const margin=boss?56:elite?40:26;
    const alongX=left+Math.random()*width,alongY=top+Math.random()*height;
    const edges=[[left-margin,alongY],[left+width+margin,alongY],
                 [alongX,top-margin],[alongX,top+height+margin]];
-   const inside=edges.filter(([x,y])=>x>=0&&x<=960&&y>=0&&y<=600);
+   const inside=edges.filter(([x,y])=>x>=arena.left&&x<=arena.right&&y>=arena.top&&y<=arena.bottom);
    const [x,y]=pick(inside.length?inside:edges);
    const beast=wildBeasts[forcedSkin];
    if(beast){
@@ -451,8 +465,8 @@ class Battle extends Phaser.Scene{
      const gap=distance(s,this.hero);
      if(charge.remaining>0||gap<28||gap>56)return false;
      const dx=(this.hero.x-s.x)/gap,dy=(this.hero.y-s.y)/gap;
-     charge.x=Phaser.Math.Clamp(s.x+dx*Math.min(56,gap+8),0,960);
-     charge.y=Phaser.Math.Clamp(s.y+dy*Math.min(56,gap+8),0,600);
+     charge.x=Phaser.Math.Clamp(s.x+dx*Math.min(56,gap+8),arena.left,arena.right);
+     charge.y=Phaser.Math.Clamp(s.y+dy*Math.min(56,gap+8),arena.top,arena.bottom);
      charge.phase='aim';charge.remaining=.55;
      s.setFlipX(dx<0).setAngle(dx<0?-8:8);
    }else if(charge.phase==='aim'&&charge.remaining<=0){
@@ -523,8 +537,8 @@ class Battle extends Phaser.Scene{
    const count=this.actors.length-1;
    const radius=34;
    const angle=Math.PI+slot*2*Math.PI/count;
-   const centerX=Phaser.Math.Clamp(this.hero.x,15+radius,945-radius);
-   const centerY=Phaser.Math.Clamp(this.hero.y,33+radius,590-radius);
+   const centerX=Phaser.Math.Clamp(this.hero.x,arena.left+15+radius,arena.right-15-radius);
+   const centerY=Phaser.Math.Clamp(this.hero.y,arena.top+33+radius,arena.bottom-10-radius);
    return {x:centerX+Math.cos(angle)*radius,y:centerY+Math.sin(angle)*radius};
  }
  follow(unit,slot,target,marching,dt){
@@ -550,8 +564,8 @@ class Battle extends Phaser.Scene{
        angle+=Phaser.Math.Clamp(turn,-step/clearance,step/clearance);
      }
      let offsetX=clearance*Math.cos(angle),offsetY=clearance*Math.sin(angle);
-     if(hero.x+offsetX<15||hero.x+offsetX>945)offsetX=-offsetX;
-     if(hero.y+offsetY<33||hero.y+offsetY>590)offsetY=-offsetY;
+     if(hero.x+offsetX<arena.left+15||hero.x+offsetX>arena.right-15)offsetX=-offsetX;
+     if(hero.y+offsetY<arena.top+33||hero.y+offsetY>arena.bottom-10)offsetY=-offsetY;
      unit.s.setPosition(hero.x+offsetX,hero.y+offsetY);
    }
    this.animateWalk(unit,unit.s.x-oldX,unit.s.y-oldY,unit.stepLength);
@@ -897,7 +911,7 @@ class Battle extends Phaser.Scene{
  if(!x&&!y){x=this.stickX;y=this.stickY}
  if(x||y)this.dir=[x/Math.hypot(x,y),y/Math.hypot(x,y)];
  const oldX=h.x,oldY=h.y;
- if(x||y){let v=dt*this.speed;h.x=Phaser.Math.Clamp(h.x+this.dir[0]*v,15,945);h.y=Phaser.Math.Clamp(h.y+this.dir[1]*v,33,590)}
+ if(x||y){let v=dt*this.speed;h.x=Phaser.Math.Clamp(h.x+this.dir[0]*v,arena.left+15,arena.right-15);h.y=Phaser.Math.Clamp(h.y+this.dir[1]*v,arena.top+33,arena.bottom-10)}
  resolveFootprint(this,h,oldX,oldY);
  const commander=this.actors[0];
  const mounted=commander.walkFrames===MOUNT_WALK_FRAMES;
@@ -1151,7 +1165,7 @@ class Battle extends Phaser.Scene{
    }else if(!this.applyItem(o.id))return;
    this.gold-=o.price;this.offers[i]=null;this.shop(false);
  },Boolean(reason));
- buy.className='buy';buy.setAttribute('aria-label',(target?'购买合成':'购买')+name.textContent+' '+roman[o.q]+'阶，'+o.price+'银币');buy.title=reason||buy.getAttribute('aria-label');this.button(c,o.lock?'解锁':'锁定',()=>{o.lock=!o.lock;this.shop(false)}).setAttribute('aria-pressed',String(o.lock))});
+ buy.className='buy';buy.setAttribute('aria-label',(target?'购买合成':'购买')+name.textContent+' '+roman[o.q]+'阶，'+o.price+'银币');buy.title=reason||buy.getAttribute('aria-label');offerLock(this.button(c,'',()=>{o.lock=!o.lock;this.shop(false)}),o.lock)});
  const inventory=document.createElement('div');
  inventory.className='refit-inventory';
  for(const label of ['佣兵','道具']){

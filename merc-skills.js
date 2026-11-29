@@ -142,7 +142,7 @@ function meleeRound(scene,a,e){
     case 4:
       if(a.shots%2===0)followUp(scene,a,.1,()=>{
         const hits=skillArea(scene,a,e,origin,angle,range,1,'cone',.75,'sweep');
-        for(const v of hits)if(v.hp>0&&!v.boss&&!v.elite)scene.move(v.s,Phaser.Math.Clamp(v.s.x+4*Math.cos(angle),10,950),Phaser.Math.Clamp(v.s.y+4*Math.sin(angle),24,592),4);
+        for(const v of hits)if(v.hp>0&&!v.boss&&!v.elite)scene.move(v.s,Phaser.Math.Clamp(v.s.x+4*Math.cos(angle),arena.left+10,arena.right-10),Phaser.Math.Clamp(v.s.y+4*Math.sin(angle),24,592),4);
       });
       break;
     case 6:{
@@ -166,8 +166,8 @@ function meleeRound(scene,a,e){
 function startCavalryRush(scene,a,e){
   const origin=pointOf(a.s),angle=heading(origin,e.s);
   const signature=a.q===3&&a.shots%3===0,advance=signature?19:4;
-  a.rush={x:Phaser.Math.Clamp(e.s.x+advance*Math.cos(angle),12,948),
-    y:Phaser.Math.Clamp(e.s.y+advance*Math.sin(angle),24,584),origin,target:e,angle,
+  a.rush={x:Phaser.Math.Clamp(e.s.x+advance*Math.cos(angle),arena.left+12,arena.right-12),
+    y:Phaser.Math.Clamp(e.s.y+advance*Math.sin(angle),arena.top+24,arena.bottom-16),origin,target:e,angle,
     signature,returning:false,trampled:new Set()};
 }
 function stepCavalryRush(scene,a,dt){

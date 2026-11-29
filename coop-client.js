@@ -154,8 +154,8 @@ function installCoop(scene){
    const adjust=1-Math.exp(-dt*14);
    const cx=local.errorX*adjust,cy=local.errorY*adjust;
    local.errorX-=cx;local.errorY-=cy;
-   const x=Phaser.Math.Clamp(scene.hero.x+cx+(canMove?dir.x/norm*p.speed*dt:0),12,948);
-   const y=Phaser.Math.Clamp(scene.hero.y+cy+(canMove?dir.y/norm*p.speed*dt:0),24,584);
+   const x=Phaser.Math.Clamp(scene.hero.x+cx+(canMove?dir.x/norm*p.speed*dt:0),arena.left+12,arena.right-12);
+   const y=Phaser.Math.Clamp(scene.hero.y+cy+(canMove?dir.y/norm*p.speed*dt:0),arena.top+24,arena.bottom-16);
    stepVisual(scene.hero,x,y,now);scene.cameras.main.centerOn(x,y);
  };
  function localEnemyHit(s,lost,boss,dead,hit){
@@ -293,7 +293,7 @@ function installCoop(scene){
          if(target)c.append(node('small','','购买合成 '+roman[o.q+1]+' 阶'));
          const price=node('span','offer-price');price.textContent=o.price+' 银币';c.append(price);
          const buy=button(c,'','buy',i,p.gold<o.price||(o.merc?p.army.length>=armyCapacity&&!target:!canEquipItem(me.bag,o.id)));buy.className='buy';buy.setAttribute('aria-label',(target?'购买合成':'购买')+name.textContent);
-         button(c,o.lock?'解锁':'锁定','lock',i).setAttribute('aria-pressed',String(o.lock));
+         offerLock(button(c,'','lock',i),o.lock);
        });
        const inventory=node('div','refit-inventory'),section=document.createElement('section');
        const grid=node('div','refit-slots');

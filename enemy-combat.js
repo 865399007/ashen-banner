@@ -26,7 +26,7 @@ function makeEnemyCast(scene,e){
   g.fillStyle(0xb4422d,.2).lineStyle(1.4,0xffb170,.9);
   if(e.move==='pounce'){
     const length=Math.min(74,distance(s,h)+8);
-    const target={x:Phaser.Math.Clamp(s.x+length*Math.cos(angle),0,960),y:Phaser.Math.Clamp(s.y+length*Math.sin(angle),0,600)};
+    const target={x:Phaser.Math.Clamp(s.x+length*Math.cos(angle),arena.left,arena.right),y:Phaser.Math.Clamp(s.y+length*Math.sin(angle),arena.top,arena.bottom)};
     marks[0]=target;
     g.lineStyle(2,0xe5af68,.9).lineBetween(s.x,s.y,target.x,target.y);
     g.strokeCircle(target.x,target.y,move.radius);

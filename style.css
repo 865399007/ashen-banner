@@ -62,7 +62,7 @@ button:not(.upgrade-card):disabled{opacity:.55;cursor:default}
 #cards .buy:enabled:hover{box-shadow:inset 0 0 0 2px #efcc8f}
 #cards .buy:disabled{opacity:1;cursor:not-allowed}
 .offer-price{color:#ffe5ad;font-weight:750}
-#cards button[aria-pressed]{position:relative;z-index:2}#field-controls{position:absolute;z-index:2;top:5px;right:6px;display:flex;align-items:center}
+#field-controls{position:absolute;z-index:2;top:5px;right:6px;display:flex;align-items:center}
 #field-controls button{display:grid;place-items:center;width:36px;height:36px;padding:0;color:#493428;background:transparent;border:0;box-shadow:none;font:700 25px/1 Georgia,serif;text-shadow:0 1px 2px #ffe6b3}
 #field-controls button:focus-visible{outline:2px dotted #735333}
 #field:has(#cover:not([hidden])) #pause{visibility:hidden}
@@ -570,6 +570,6 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:no
 #test-mounts b{display:grid;place-items:center;min-height:36px;border-radius:5px;background:#46382e;color:#f8e6bf;font-size:13px}
 @media(max-height:420px){#field{--test-army-width:158px}}
 
-#cards button.offer-lock[aria-pressed]{position:absolute;left:5px;top:4px;width:25px;height:25px;min-width:0;min-height:0;margin:0;padding:2px;border-radius:4px;background:#383437;z-index:2}
+#cards>div>button[aria-pressed]{position:absolute;inset:4px auto auto 5px;width:25px;height:25px;min-width:0;min-height:0;margin:0;padding:2px;border-radius:4px;background:#383437;z-index:2}
 #cards button.offer-lock[aria-pressed=true]{background:#554432;border-color:#d9b576}
 #cards .offer-lock canvas{pointer-events:none}

@@ -367,7 +367,8 @@ function showSoulStrike(scene,spirit,target,area,onImpact){
   const aimX=area.shape==='line'&&!pouring?area.x+Math.cos(area.angle)*area.length:target.x;
   const aimY=area.shape==='line'&&!pouring?area.y+Math.sin(area.angle)*area.length:target.y;
   const dx=aimX-x,dy=aimY-target.displayHeight*.4-y;
-  const angle=Math.atan2(dy,dx),reach=Math.hypot(dx,dy);
+  const angle=Math.atan2(dy,dx);
+  let reach=Math.hypot(dx,dy);
   const g=scene.add.graphics().setPosition(x,y).setRotation(angle).setDepth(998);
   const footprint=scene.add.graphics().setDepth(1);
   drawSoulStrikeArea(footprint,area,color);
@@ -375,6 +376,14 @@ function showSoulStrike(scene,spirit,target,area,onImpact){
   const heavy=form==='hammer'||form==='shield'||form==='axe';
   const sweep=['swords','twinJi','crescent','axe'].includes(form);
   function paint(t){
+    if(type.general==='huangzhong'&&!landed&&target.active){
+      const tx=target.x-x,ty=target.y-target.displayHeight*.4-y;
+      reach=Math.hypot(tx,ty);
+      g.setRotation(Math.atan2(ty,tx));
+      area.angle=Math.atan2(target.y-area.y,target.x-area.x);
+      area.length=Math.hypot(target.x-area.x,target.y-area.y);
+      footprint.clear();drawSoulStrikeArea(footprint,area,color);
+    }
     g.clear();
     const travel=Phaser.Math.Clamp(pouring?(t-.22)/.31:(t-.12)/.5,0,1);
     const front=reach*(1-(1-travel)**2);

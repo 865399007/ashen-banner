@@ -1,5 +1,12 @@
 // Each plate uses the same 960 × 600 ground scale as the combat simulation.
 const battlefieldPlates = {
+  ossuary: { earth:'#888678', draw({patch,trail,mark}) {
+    patch('ash','M0 50 Q180 12 319 83 L274 170 Q125 140 0 192Z');
+    patch('ash','M628 425 Q792 332 960 365 V545 Q756 479 609 528Z');
+    trail('foot','M70 608 Q251 401 464 324 T879 -16',28);
+    for(const [x,y,a] of [[152,128,-.13],[216,103,.08],[347,400,.2],[697,185,-.1],[785,425,.16],[589,491,-.19]])mark('grave',x,y,1.2,a);
+    mark('branch',183,153);mark('shield',701,212);mark('shard',764,435);
+  }},
   camp: { earth:'#c0a085', draw({patch,trail,mark}) {
     patch('trampled','M-22 74 Q134 25 282 77 L341 153 L270 214 L-22 228Z');
     patch('trampled','M678 349 Q823 304 982 370 V562 L680 514 L621 432Z');
@@ -233,6 +240,12 @@ function paintTrail(c,kind,outline,width,random){
 
 // Low relief landmarks: warm rim light, a muted local color and a short cast shadow.
 const groundMarks={
+  grave(f,s){
+    f('M-8 1 L-7 -14 L-4 -18 L4 -18 L7 -15 L8 1Z','#676965');
+    s('M-6 -1 L-5 -14 L-3 -16 L3 -16','#a49e88',1.5);
+    s('M0 -12 L0 -6 M-2 -9 L2 -9','#4b4c46',1);
+    f('M-11 0 L6 -2 L11 1 L8 3 L-11 3Z','#78776b');
+  },
   bamboo(f,s){
     s('M-4 1 L-7 -18 M0 1 L1 -24 M3 0 L8 -17','#747f55',1.6);
     s('M-7 -13 l2 -.4 M0 -16 h2 M5 -10 l2 .4','#b3ad7d');

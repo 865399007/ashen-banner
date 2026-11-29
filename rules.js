@@ -1,9 +1,21 @@
 const gameFontFamily=typeof wx!=='undefined' && wx.loadFont
   ? (wx.loadFont('assets/fonts/banner-sans.ttf') || 'sans-serif')
   : '"Banner Sans", sans-serif';
+// Count in thirds so three combat drops award exactly two XP.
+function xpAfterCombatDrop(xp){return (Math.round(xp*3)+2)/3}
+const ordinarySpawnRate=1.15;
+// Boost opening approach speed, then taper as the larger waves arrive.
+function enemyMarchFactor(wave){return 1+.05*Math.max(0,Math.min(5,8-wave))}
+function combatDropCoins(){return Math.random()<.5?2:4}
 const finalWave=15;
+// Ordinary reinforcements arrive in groups; emerging enemies occupy a slot too.
+function waveSpawnGroup(wave,active,coop=false){
+  const group=wave<5?1:wave<9?2:wave<12?3:4;
+  const cap=(coop?86:104)+(group-1)*(coop?30:40);
+  return Math.min(group,Math.max(0,cap-active));
+}
 function startFinalGuards(){
-  return {remaining:96,wait:.3};
+  return {remaining:192,wait:.3};
 }
 function stepFinalGuards(guards,dt,enemies,spawn){
   if(!guards.remaining)return;
@@ -11,9 +23,8 @@ function stepFinalGuards(guards,dt,enemies,spawn){
   if(guards.wait>0)return;
   guards.wait=.75+Math.random()*.4;
   const active=enemies.filter(e=>!e.boss&&!e.elite&&e.hp>0).length;
-  if(active>=16)return;
-  spawn();
-  guards.remaining--;
+  const group=Math.min(4,64-active,guards.remaining);
+  for(let i=0;i<group;i++){spawn();guards.remaining--}
 }
 function waveDurationSeconds(wave){
   const duration=30+5*(wave-1);
@@ -40,6 +51,7 @@ const campaigns={
     bossMove:'rocks',bossSkin:5,pace:1,march:1,bossHP:4800
   },
   camp:{
+    specialTroop:'chariot',
     wildlife:'wolf',
     name:'官渡之战',army:'袁绍军',boss:'袁绍',colors:{shadow:'#6b3547',base:'#a55363',light:'#da8b83'},
     bossMove:'volley',bossSkin:23,pace:.95,march:1,bossHP:5600
@@ -67,6 +79,7 @@ const campaigns={
     bossMove:'cleave',bossSkin:9,pace:.96,march:1.03,bossHP:7600
   },
   tongguan:{
+    specialTroop:'chariot',
     wildlife:'boar',
     name:'潼关之战',army:'关西联军',boss:'马超',colors:{shadow:'#3c535b',base:'#738f94',light:'#e4e1cb'},
     bossMove:'cleave',bossSkin:11,pace:.92,march:1.15,bossHP:8000
@@ -138,10 +151,15 @@ const campaigns={
     bossMove:'volley',bossSkin:23,pace:.83,march:1.13,bossHP:14300
   },
   nanzhong:{
+    specialTroop:'elephant',
     predator:'tiger',wildlife:'snake',
     name:'南中之战',army:'南中部众',boss:'孟获',colors:{shadow:'#62423c',base:'#a06250',light:'#d5b474'},
     roster:[4,9,11,13,15],
     bossMove:'hammer',bossSkin:13,pace:.82,march:1.15,bossHP:15000
+  },
+  ossuary:{
+    name:'白骨荒冢',army:'骷髅军',boss:'骸甲将军',colors:{shadow:'#444746',base:'#756f65',light:'#e5d7af'},
+    roster:[9,10,11],bossMove:'hammer',bossSkin:13,pace:1,march:1,bossHP:4800
   }
 };
 const stageOrder=Object.keys(campaigns);
@@ -197,7 +215,7 @@ function campaignOpposition(campaign){
   return '敌军：'+campaign.army+'　·　主将：'+campaign.boss;
 }
 const commanders={
-  banner:{name:"灰旗指挥官",weapon:0,skin:6,range:63,baseDamage:17,
+  banner:{name:"灰旗指挥官",weapon:0,skin:6,range:60,baseDamage:19,
     passives:[
       {name:'旗手号令',description:'每招募一名在队佣兵，主角伤害提高 5%。',
        damageMultiplier:scene=>1+.05*(scene.actors?.length?scene.actors.length-1:scene.army.length)},
@@ -232,7 +250,7 @@ function armySouls(army){
   const souls=[];
   counts.forEach((count,id)=>{
     if(count<3)return;
-    const level=count-2,type=soulTypes[id];
+    const type=soulTypes[id],level=Math.min(count-2,type.values.length);
     souls.push({id,count,level,type,bonus:type.values[level-1]/100});
   });
   return souls;
@@ -240,6 +258,7 @@ function armySouls(army){
 const troopEmblems=['⚔','♜','➶','⚒','⬟','➴','⚒','⚔','⚑','♞','✧'];
 const troops=[['剑士',18,.8,31.5],['长枪兵',27,1.25,50],['长弓手',16,1.1,320*referenceScale],['斧兵',40,1.8,35],['盾兵',11,1.4,29],['弩兵',30,2,78],['战锤兵',36,1.85,34],['双匕首兵',10,.65,28],['长戟兵',31,1.5,44],['轻骑兵',43,3.2,70],['医师',8,1.4,64]];
 const medicId=10;
+const troopAttackTraits=['快剑近身斩击','长枪直刺，可穿敌','远距离放箭','重斧劈扫前方','持盾近战，贴身护卫','远射重弩，擅打重甲','落锤震退周围敌人','双匕贴身快刺','长戟横扫前排','骑马冲锋，撞击敌人','飞针伤敌，间歇治疗'];
 const medicTreatmentRange=112;
 const medicTreatmentInterval=4.2;
 function medicNeedlePower(count){return 1+.1*bondTier(count)}
@@ -345,6 +364,18 @@ function villageEnemy(wave){
   return pick(patrol[1]);
 }
 const armyCapacity=6;
+function mercenaryPosition(leader,slot,count,innerRadius=34,startAngle=Math.PI){
+  const outer=slot>=6;
+  const size=outer?count-6:Math.min(count,6);
+  // Distribute a partial outer ring among the six gaps in the inner ring.
+  const turn=outer?(Math.round((slot-6)*6/size)+.5)/6:slot/size;
+  const angle=startAngle+turn*2*Math.PI;
+  const extent=count>6?innerRadius+19:innerRadius;
+  const radius=outer?extent:innerRadius;
+  const cx=Math.max(arena.left+15+extent,Math.min(leader.x,arena.right-15-extent));
+  const cy=Math.max(arena.top+33+extent,Math.min(leader.y,arena.bottom-10-extent));
+  return {x:cx+Math.cos(angle)*radius,y:cy+Math.sin(angle)*radius};
+}
 function purchaseMergeTarget(army,offer){
   if(!offer.merc||offer.q>=3)return null;
   if(army.length<armyCapacity && !(army.length===armyCapacity-1 && offer.q===2))return null;
@@ -367,4 +398,4 @@ function recruitOffer(pool,army){
    let r=Math.random()*weights.reduce((a,b)=>a+b,0);
    return pool[weights.findIndex(w=>(r-=w)<0)]??pool[0];
  }
-if(typeof module!=='undefined'&&module.exports)module.exports={arena,mountRoster,medicTreatmentRange,medicTreatmentInterval,medicNeedlePower,medicineGear,treatmentAmount,treatmentPulses,medicId,medicPulseCount,medicPulseAmount,equipmentSpeedFactor,itemSaleValue,equipmentCapacity,equippedCount,canEquipItem,wildBeasts,wildlifeArrivals,takeWildlife,eliteArrivalTimes,spawnDueElite,delayNextElite,armyCapacity,purchaseMergeTarget,recruitMercenary,campaigns,recruitOffer,villageEnemy,troops,commanders,items,finalWave,startFinalGuards,stepFinalGuards,waveDurationSeconds,tier,refitPrice,refreshPrice,pick,distance};
+if(typeof module!=='undefined'&&module.exports)module.exports={enemyMarchFactor,mercenaryPosition,waveSpawnGroup,ordinarySpawnRate,combatDropCoins,xpAfterCombatDrop,arena,mountRoster,medicTreatmentRange,medicTreatmentInterval,medicNeedlePower,medicineGear,treatmentAmount,treatmentPulses,medicId,medicPulseCount,medicPulseAmount,equipmentSpeedFactor,itemSaleValue,equipmentCapacity,equippedCount,canEquipItem,wildBeasts,wildlifeArrivals,takeWildlife,eliteArrivalTimes,spawnDueElite,delayNextElite,armyCapacity,purchaseMergeTarget,recruitMercenary,campaigns,recruitOffer,villageEnemy,troops,commanders,items,finalWave,startFinalGuards,stepFinalGuards,waveDurationSeconds,tier,refitPrice,refreshPrice,pick,distance};

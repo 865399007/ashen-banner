@@ -128,9 +128,10 @@ function installCoop(scene){
  function stepVisual(s,x,y,now){
    const dx=x-s.x,dy=y-s.y,moving=Math.abs(dx)+Math.abs(dy)>.025;
    let tex=s.baseTexture;
-   if(moving&&s.walkFrames===MOUNT_WALK_FRAMES){
-     s.mountStride=((s.mountStride||0)+Math.hypot(dx,dy)/MOUNT_STRIDE_DISTANCE)%1;
-     tex+='walk'+Math.floor(s.mountStride*MOUNT_WALK_FRAMES);
+   if(moving&&s.bannerCommander){
+     const strideDistance=s.walkFrames===MOUNT_WALK_FRAMES?MOUNT_STRIDE_DISTANCE:COMMANDER_STRIDE_DISTANCE;
+     s.stride=((s.stride||0)+Math.hypot(dx,dy)/strideDistance)%1;
+     tex+='walk'+Math.floor(s.stride*s.walkFrames);
    }else if(moving&&(tex.startsWith('man')||tex.startsWith('wild-')))tex+='walk'+Math.floor(now/90)%WALK_FRAMES;
    else if(s.bannerCommander&&s.angle===0)tex=commanderIdleTexture(now,tex);
    if(now<s.redFlashUntil)tex=hitTexture(scene,tex,true);
@@ -290,7 +291,7 @@ function installCoop(scene){
          emblem.append(o.merc?mercenaryPortrait(scene,o):itemIcon(o.id));
          c.append(cardRank(o.q),emblem,name);
          const target=purchaseMergeTarget(p.army,o);
-         if(target)c.append(node('small','','购买合成 '+roman[o.q+1]+' 阶'));
+         if(o.merc)c.append(node('small','',troopAttackTraits[o.id]+(target?'。购买合成 '+roman[o.q+1]+' 阶':'')));
          const price=node('span','offer-price');price.textContent=o.price+' 银币';c.append(price);
          const buy=button(c,'','buy',i,p.gold<o.price||(o.merc?p.army.length>=armyCapacity&&!target:!canEquipItem(me.bag,o.id)));buy.className='buy';buy.setAttribute('aria-label',(target?'购买合成':'购买')+name.textContent);
          offerLock(button(c,'','lock',i),o.lock);
@@ -307,7 +308,7 @@ function installCoop(scene){
      }
      button(m,p.ready?'已准备 · 等待队友':'准备下一波','ready',0,p.ready);
      const hero=commanders.banner;
-     appendCommanderStats(m,hero.name,[['团队等级',state.level],['装束',commanderForms[commanderForm(state.level)].name],['团队经验',state.xp],['生命',statNumber(p.hp)+' / '+p.max],
+     appendCommanderStats(m,hero.name,[['团队等级',state.level],['装束',commanderForms[commanderForm(state.level)].name],['团队经验',statNumber(state.xp)],['生命',statNumber(p.hp)+' / '+p.max],
        ['普攻伤害',statNumber(hero.baseDamage*p.power)],['攻击间隔',statNumber(troops[hero.weapon][2]*.75)+' 秒'],
        ['攻击距离',hero.range],['移速',statNumber(p.speed)],['幸运',p.luck]]);
      return;

@@ -72,7 +72,7 @@ class Battle extends Phaser.Scene{
      this.load.image('mount-'+id,'assets/mounts/'+id+'.png');
      this.load.image('mount-walk-'+id,'assets/mounts/'+id+'-walk.png');
    }
-   this.load.image('ember-arena','assets/field/ember-arena.webp?v=ground-detail');
+   this.load.image('ember-arena','assets/field/ember-arena.png');
  }
  create(){
  this.camp=new GreyCamp();
@@ -391,8 +391,12 @@ class Battle extends Phaser.Scene{
      btn.title=btn.disabled?'已满编，先撤下一组':(active?'撤下':'加入')+' '+count+' 名四级'+name;
    });
  }
- clearField(){this.finishBattleTransition=null;this.poisonNumbers.clear(true,true);this.fallenEnemies.clear(true,true);clearStage(this);for(const shot of this.hostileShots??[]){shot.trail?.destroy();shot.g.destroy()}this.hostileShots=[];this.clearSouls();$('field').classList.remove('low-health');for(const enemy of this.enemies){enemy.poisonBubbles?.destroy();enemy.cast?.stones?.destroy();enemy.cast?.g.destroy();enemy.footBar?.destroy();}this.footDust.clear(true,true);for(let o of [...this.actors,...this.enemies,...this.drops])o.s.destroy();this.actors=[];this.enemies=[];this.drops=[]}
+ clearField(){
+   for(const e of this.risingEnemies??[]){e.footBar?.destroy();e.s.destroy()}
+   this.risingEnemies=[];
+   this.finishBattleTransition=null;this.poisonNumbers.clear(true,true);this.fallenEnemies.clear(true,true);clearStage(this);for(const shot of this.hostileShots??[]){shot.trail?.destroy();shot.g.destroy()}this.hostileShots=[];this.clearSouls();$('field').classList.remove('low-health');for(const enemy of this.enemies){enemy.poisonBubbles?.destroy();enemy.cast?.stones?.destroy();enemy.cast?.g.destroy();enemy.footBar?.destroy();}this.footDust.clear(true,true);for(let o of [...this.actors,...this.enemies,...this.drops])o.s.destroy();this.actors=[];this.enemies=[];this.drops=[]}
  spawnWaveElites(){
+   if(this.risingEnemies.some(e=>e.elite))return;
    spawnDueElite(this.eliteArrivals,this.timeLeft,this.enemies,()=>this.spawn(false,true));
  }
  spawn(boss=false,elite=false,forcedSkin=null){
@@ -405,7 +409,15 @@ class Battle extends Phaser.Scene{
    const edges=[[left-margin,alongY],[left+width+margin,alongY],
                 [alongX,top-margin],[alongX,top+height+margin]];
    const inside=edges.filter(([x,y])=>x>=arena.left&&x<=arena.right&&y>=arena.top&&y<=arena.bottom);
-   const [x,y]=pick(inside.length?inside:edges);
+   let [x,y]=pick(inside.length?inside:edges);
+   const underground=this.stageKey==='ossuary';
+   if(underground){
+     // Surface inside the camera, with room for the player to react.
+     const spots=Array.from({length:6},()=>[left+width*(.12+.76*Math.random()),top+height*(.15+.72*Math.random())]);
+     const gap=([px,py])=>Math.hypot(px-this.hero.x,py-this.hero.y);
+     [x,y]=spots.find(p=>gap(p)>80)||spots.sort((a,b)=>gap(b)-gap(a))[0];
+     forcedSkin=boss?this.campaign.bossSkin:elite?10:pick(this.campaign.roster);
+   }
    const beast=wildBeasts[forcedSkin];
    if(beast){
      const baseTexture=enemyTexture(this,this.stageKey,forcedSkin);
@@ -418,6 +430,16 @@ class Battle extends Phaser.Scene{
      this.enemies.push(enemy);return;
    }
    const mounted=!boss&&!elite&&++this.ordinarySpawns%8===5;
+   if(mounted&&this.wave>=2&&this.campaign.specialTroop&&forcedSkin==null){
+     const skin=this.campaign.specialTroop,elephant=skin==='elephant';
+     const baseTexture=enemyTexture(this,this.stageKey,skin);
+     const hp=Math.round((elephant?82+11*this.wave:39+7*this.wave)*(this.camp.data.veteran?1.25:1));
+     const unit={skin,baseTexture,s:this.add.image(x,y,baseTexture).setOrigin(.5,.85).setScale(elephant?.44:.39),
+       stride:Math.random(),hp,max:hp,speed:(elephant?24:53)*this.campaign.march};
+     if(elephant){unit.move='hammer';unit.reload=.6}
+     else unit.charge={phase:'ready',remaining:.45};
+     this.enemies.push(unit);return;
+   }
    const type=mounted?3:Math.floor(Math.random()*3);
    // Alternate infantry reinforcements with the existing patrols.
    const reinforcement=!boss&&!elite&&this.ordinarySpawns%2===0;
@@ -438,12 +460,27 @@ class Battle extends Phaser.Scene{
  enemy.move=boss?this.campaign.bossMove:({5:'bow',23:'bolt',13:'hammer',14:'hammer',15:'hammer'})[skin];
  enemy.reload=.25+Math.random()*.55;
  if(skin===8)enemy.charge={phase:"ready",remaining:.45};
- this.enemies.push(enemy);if(boss||elite){
+ if(underground){
+   enemy.riseAge=0;enemy.s.setTexture(baseTexture+'rise0').setDepth(y);
+   this.risingEnemies.push(enemy);
+ }else this.enemies.push(enemy);
+ if(boss||elite){
    // Foot bars sit above ground details (-9) and below every combatant.
    enemy.footBar=this.add.graphics().setDepth(-8);
    if(boss)enemy.nameOffset=attachBossName(this,enemy.s,this.campaign.boss);
    this.showEnemyHealth(enemy);
+   if(underground){enemy.footBar.setVisible(false);enemy.s.bossName?.setVisible(false)}
  }
+ }
+ stepRisingEnemies(dt){
+   for(let i=this.risingEnemies.length-1;i>=0;i--){
+     const e=this.risingEnemies[i];
+     e.riseAge+=dt;
+     const frame=Math.floor(e.riseAge*skeletonRiseFrames/1.1);
+     if(frame<skeletonRiseFrames){e.s.setTexture(e.baseTexture+'rise'+frame);continue}
+     e.s.setTexture(e.baseTexture);e.footBar?.setVisible(true);e.s.bossName?.setVisible(true);
+     this.risingEnemies.splice(i,1);this.enemies.push(e);
+   }
  }
  positionFootBar(enemy){
    const sprite=enemy.s;
@@ -489,7 +526,7 @@ class Battle extends Phaser.Scene{
    if(enemy.charge&&this.advanceCharge(enemy,dt))return;
    const s=enemy.s, x=s.x,y=s.y;
    enemy.facing=Math.atan2(this.hero.y-y,this.hero.x-x);
-   this.move(s,this.hero.x,this.hero.y,enemy.speed*dt);
+   this.move(s,this.hero.x,this.hero.y,enemy.speed*enemyMarchFactor(this.wave)*dt);
    if(enemy.elite||enemy.boss)resolveFootprint(this,s,x,y,true);
    this.animateWalk(enemy,s.x-x,s.y-y,enemy.boss?48:enemy.beast?14:22);
  }
@@ -534,12 +571,7 @@ class Battle extends Phaser.Scene{
  }
  move(s,x,y,len){let dx=x-s.x,dy=y-s.y,d=Math.hypot(dx,dy);if(d){s.x+=dx/d*Math.min(d,len);s.y+=dy/d*Math.min(d,len)}}
  followPosition(slot){
-   const count=this.actors.length-1;
-   const radius=34;
-   const angle=Math.PI+slot*2*Math.PI/count;
-   const centerX=Phaser.Math.Clamp(this.hero.x,arena.left+15+radius,arena.right-15-radius);
-   const centerY=Phaser.Math.Clamp(this.hero.y,arena.top+33+radius,arena.bottom-10-radius);
-   return {x:centerX+Math.cos(angle)*radius,y:centerY+Math.sin(angle)*radius};
+   return mercenaryPosition(this.hero,slot,this.actors.length-1);
  }
  follow(unit,slot,target,marching,dt){
    const engage=!marching && target && ![2,5,medicId].includes(unit.id) && distance(target.s,this.hero)<105;
@@ -558,7 +590,7 @@ class Battle extends Phaser.Scene{
    const dx=unit.s.x-hero.x,dy=unit.s.y-hero.y;
    if(Math.hypot(dx,dy)<clearance){
      const gx=goal.x-hero.x,gy=goal.y-hero.y;
-     let angle=dx||dy?Math.atan2(dy,dx):Math.PI+slot*2*Math.PI/(this.actors.length-1);
+     let angle=dx||dy?Math.atan2(dy,dx):Math.atan2(gy,gx);
      if(Math.hypot(gx,gy)>clearance){
        const turn=Phaser.Math.Angle.Wrap(Math.atan2(gy,gx)-angle);
        angle+=Phaser.Math.Clamp(turn,-step/clearance,step/clearance);
@@ -583,7 +615,7 @@ class Battle extends Phaser.Scene{
    const edge=rank?strikeInks[rank].body:0xffecc5;
    const flight=Math.max(65,reach*.75);
    if(rank)weaponAccent(this,unit,enemy.s.x,targetY,angle,body,[2,5].includes(unit.id)?flight:0);
-   if(!unit.hero&&unit.id===3&&this.bondCounts[3]===6){
+   if(!unit.hero&&unit.id===3&&this.bondCounts[3]>=6){
      const radius=this.mercRange(unit)*1.4;
      const wave=this.add.graphics().setPosition(x,y).setRotation(angle).setDepth(999);
      wave.lineStyle(1.3,edge,.8).beginPath().arc(0,0,radius,-Math.PI/3,Math.PI/3).strokePath();
@@ -641,8 +673,9 @@ class Battle extends Phaser.Scene{
          fx.lineStyle(body*.055,edge).lineBetween(r+2,-2,r+body*.25,-body*.24).lineBetween(r+2,2,r+body*.22,body*.16);
        }
      }
-     const facing=fx.rotation;fx.rotation-=.55;
-     this.tweens.add({targets:fx,rotation:facing+.45,alpha:0,duration:180,onComplete:()=>fx.destroy()});
+     // Phaser wraps rotation at ±π. Animate the short sweep from the wrapped start.
+     fx.rotation-=.55;
+     this.tweens.add({targets:fx,rotation:fx.rotation+1,alpha:0,duration:180,onComplete:()=>fx.destroy()});
    }
  }
  stepSummonIntro(dt){
@@ -733,7 +766,7 @@ class Battle extends Phaser.Scene{
    a.swingTime=.21;
    if(!a.hit){
      const base=this.textures.get(a.baseTexture);
-     const key=a.moving&&base.movingSwing?base.movingSwing(Math.floor(a.stride*MOUNT_WALK_FRAMES),0):a.baseTexture+'swing0';
+     const key=a.moving&&base.movingSwing?base.movingSwing(Math.floor(a.stride*a.walkFrames),0):a.baseTexture+'swing0';
      a.s.setTexture(key);
    }
  }
@@ -752,7 +785,7 @@ class Battle extends Phaser.Scene{
  if(a.id===9){startCavalryRush(this,a,e);return}
  if(a.id===2||a.id===5){rangedRound(this,a,e);return}
  meleeRound(this,a,e);
- if(this.mode==='fight'&&a.id===0&&count===6&&++this.swordHits%6===0)this.groupStrike(0);
+ if(this.mode==='fight'&&a.id===0&&count>=6&&++this.swordHits%6===0)this.groupStrike(0);
  }
 
  attackInterval(a){
@@ -800,7 +833,7 @@ class Battle extends Phaser.Scene{
        const x=other.s.x-a.s.x,y=other.s.y-a.s.y;
        const along=x*dx+y*dy,side=Math.abs(x*dy-y*dx);
        if(sweeping){
-         const radius=a.id===9?(this.bag[chargeStandard]?28.5:19):a.id===3&&count===6?r*1.4:r;
+         const radius=a.id===9?(this.bag[chargeStandard]?28.5:19):a.id===3&&count>=6?r*1.4:r;
          if(a.id===9||a.id===6){if(distance(other.s,e.s)<=(a.id===6?(a.q>=2?21.25:17)*(1+(count>=2?.20+.12*(bondTier(count)-1):0)):radius))extra.push(other);continue}
          if(along>=Math.hypot(x,y)*(a.id===8&&a.q>=2?Math.cos(80*Math.PI/180):.5)&&Math.hypot(x,y)<=radius)extra.push(other);
        }else if(along>0&&along<=r&&side<=6)extra.push(other);
@@ -812,7 +845,7 @@ class Battle extends Phaser.Scene{
    this.weaponEffect(a,e);
    for(const victim of hits){
      if(this.mode!=='fight')break;
-     if(a.id===1&&count===6&&victim.charge?.phase==='dash'){
+     if(a.id===1&&count>=6&&victim.charge?.phase==='dash'){
        victim.charge.phase='recover';victim.charge.remaining=.75;
        victim.s.x=Phaser.Math.Clamp(victim.s.x+dx*7,8,952);
        victim.s.y=Phaser.Math.Clamp(victim.s.y+dy*7,8,592);
@@ -890,8 +923,8 @@ class Battle extends Phaser.Scene{
  const loot=chest?this.add.rectangle(x,y,12,9,0xf8c76a):this.add.image(x,y,'silver-coin').setScale(.62);
  this.drops.push({s:loot,chest,crateTier:chest&&e.elite?eliteChestTier(this.wave):undefined});
  if(this.healDropsRemaining>0&&--this.killsUntilHeal===0){
-   const jar=this.add.image(Phaser.Math.Clamp(x+12,8,952),Phaser.Math.Clamp(y,8,592),'dukang-wine-jar').setScale(.26).setDepth(y+2);
-   this.drops.push({s:jar,heal:15,collectAfter:this.elapsed+.45});
+   const jar=this.add.image(Phaser.Math.Clamp(x+12,8,952),Phaser.Math.Clamp(y,8,592),'dukang-wine-jar').setScale(.21).setDepth(y+2);
+   this.drops.push({s:jar,heal:true,collectAfter:this.elapsed+.45});
    this.healDropsRemaining--;
    this.killsUntilHeal=healDropInterval();
  }
@@ -919,13 +952,18 @@ class Battle extends Phaser.Scene{
  if(commander.swingTime>0){
    commander.swingTime=Math.max(0,commander.swingTime-dt);
    const frame=Math.min(commanderSwingAngles.length-1,Math.floor((.21-commander.swingTime)/.03));
-   if(mounted&&commander.swingTime>0)swingFrame=frame;
-   else if(!commander.hit)h.setTexture(commander.baseTexture+'swing'+frame);
+   if(commander.swingTime>0)swingFrame=frame;
  }
- if((mounted||!commander.swingTime)&&!commander.hit)this.animateWalk(commander,h.x-oldX,h.y-oldY,mounted?MOUNT_STRIDE_DISTANCE:40,swingFrame);
+ if(!commander.hit)this.animateWalk(commander,h.x-oldX,h.y-oldY,mounted?MOUNT_STRIDE_DISTANCE:COMMANDER_STRIDE_DISTANCE,swingFrame);
  this.cameras.main.centerOn(h.x,h.y);
- advanceImpact(this.actors[0],dt);h.alpha=this.invul>0 && this.showInvulFade ? .72 : 1;this.spawnIn-=dt;if(this.wave<finalWave&&this.spawnIn<=0&&this.enemies.length<90){this.spawn(false,false,takeWildlife(this.wildlifeArrivals,this.timeLeft,this.stageKey,this.wave));this.spawnIn=Math.max(.24,.95-this.wave*.064)*this.campaign.pace}
- if(this.wave===finalWave)stepFinalGuards(this.finalGuards,dt,this.enemies,()=>this.spawn());
+ advanceImpact(this.actors[0],dt);h.alpha=this.invul>0 && this.showInvulFade ? .72 : 1;this.spawnIn-=dt;
+ if(this.wave<finalWave&&this.spawnIn<=0){
+   const group=waveSpawnGroup(this.wave,this.enemies.length+this.risingEnemies.length);
+   for(let i=0;i<group;i++)this.spawn(false,false,i===0?takeWildlife(this.wildlifeArrivals,this.timeLeft,this.stageKey,this.wave):null);
+   if(group)this.spawnIn=Math.max(.24,.95-this.wave*.064)*this.campaign.pace/ordinarySpawnRate;
+ }
+ if(this.wave===finalWave)stepFinalGuards(this.finalGuards,dt,this.risingEnemies.length?this.enemies.concat(this.risingEnemies):this.enemies,()=>this.spawn());
+ this.stepRisingEnemies(dt);
  this.spawnWaveElites();
  stepPoisonCircles(this);
  for(const e of [...this.enemies]){
@@ -973,7 +1011,7 @@ class Battle extends Phaser.Scene{
  a.s.setDepth(a.s.y+1);a.cd-=dt;
  if(!a.hero&&a.id===medicId)updateMedicTreatment(this,a);
  if(a.cd<=0&&target&&d<range){this.attack(a,target);if(this.mode!=='fight')return;a.cd=this.attackInterval(a)}}
- if(this.bondCounts[2]===6&&(this.volleyIn-=dt)<=0){
+ if(this.bondCounts[2]>=6&&(this.volleyIn-=dt)<=0){
    this.volleyIn+=8*(1-.12*this.bag[11]);this.groupStrike(2);
    if(this.mode!=='fight')return;
  }
@@ -988,7 +1026,7 @@ class Battle extends Phaser.Scene{
  }
  for(let drop of [...this.drops]){
    if(this.elapsed<(drop.collectAfter??0))continue;
-   const pullRadius=(drop.chest?94:70*(1+.05*this.camp.level('sense')))*(1+.20*this.bag[satchel]);
+   const pullRadius=(drop.chest?75:56*(1+.05*this.camp.level('sense')))*(1+.20*this.bag[satchel]);
    if(distance(drop.s,h)<pullRadius)this.move(drop.s,h.x,h.y,dt*300);
    if(distance(drop.s,h)<17){this.collect(drop);this.drops.splice(this.drops.indexOf(drop),1);drop.s.destroy();this.hud()}}
  this.updateWaveLabel();
@@ -1031,9 +1069,9 @@ class Battle extends Phaser.Scene{
  }
  need(){return 8+this.level*3}
  collect(d){
-   if(d.heal){this.healCommander(d.heal+5*this.bag[herbPowder]);return}
+   if(d.heal){this.healCommander(this.maxHP/3+5*this.bag[herbPowder]);return}
    const previousLevel=this.level;
-   this.gold+=2;this.xp+=1;if(d.chest){this.gold+=8*this.bag[salvagePermit];this.boxes.push(d.crateTier??tier(this.wave,this.luck))}while(this.xp>=this.need()){this.xp-=this.need();this.pendingLevels.push(++this.level)}
+   this.gold+=combatDropCoins();this.xp=xpAfterCombatDrop(this.xp);if(d.chest){this.gold+=8*this.bag[salvagePermit];this.boxes.push(d.crateTier??tier(this.wave,this.luck))}while(this.xp>=this.need()){this.xp-=this.need();this.pendingLevels.push(++this.level)}
    if(commanderForm(this.level)!==commanderForm(previousLevel))this.updateCommanderForm();
  }
  updateCommanderForm(promotion=true){
@@ -1140,20 +1178,26 @@ class Battle extends Phaser.Scene{
    const reduction=1-15/(15+this.armor)*(1-this.soulBonus('guard'))*(1-.05*this.bag[18]);
    appendCommanderStats(panel,c.name,[
      ...this.souls.map(s=>['战魂',s.type.name+' · '+s.level+' 级 · '+s.type.label+' +'+s.type.values[s.level-1]+'%']),
-     ['等级',this.level],['装束',commanderForms[commanderForm(this.level)].name],['经验',this.xp+' / '+this.need()],['生命',statNumber(this.hp)+' / '+this.maxHP],
+     ['等级',this.level],['装束',commanderForms[commanderForm(this.level)].name],['经验',statNumber(this.xp)+' / '+this.need()],['生命',statNumber(this.hp)+' / '+this.maxHP],
      ['普攻伤害',statNumber(damage)],['攻击间隔',statNumber(interval)+' 秒'],['攻击距离',statNumber(this.commanderAttackRange())],
      ['暴击率',percent(Math.min(1,.05+this.critBonus+this.soulBonus('crit')))],['暴击伤害','150%'],['护甲',this.armor],['常驻减伤',percent(reduction)],
-     ['移速',statNumber(this.speed)],['幸运',this.luck],['拾取范围',statNumber(70*(1+.05*this.camp.level('sense'))*(1+.2*this.bag[satchel]))],
-     ['宝箱拾取范围',statNumber(94*(1+.2*this.bag[satchel]))],['开波恢复',15+6*this.bag[bandage]],['佣兵攻速加成',percent(this.mercHaste)]
+     ['移速',statNumber(this.speed)],['幸运',this.luck],['拾取范围',statNumber(56*(1+.05*this.camp.level('sense'))*(1+.2*this.bag[satchel]))],
+     ['宝箱拾取范围',statNumber(75*(1+.2*this.bag[satchel]))],['开波恢复',15+6*this.bag[bandage]],['佣兵攻速加成',percent(this.mercHaste)]
    ]);
  }
- shop(deal=true){this.souls=armySouls(this.army);this.hud();let m=this.panel('战地整备','第 '+this.wave+' 波已完成　 ·　军饷 '+this.gold+' 银币'),cards=document.createElement('div');cards.id='cards';cards.className=deal?'deal':'';m.append(cards);
+ shop(deal=true){this.souls=armySouls(this.army);this.hud();let m=this.panel('战地整备',''),cards=document.createElement('div');
+ const wallet=m.querySelector('p'),coin=document.createElement('canvas'),balance=document.createElement('strong');
+ wallet.className='refit-wallet';wallet.setAttribute('aria-label','银币 '+this.gold);
+ coin.width=32;coin.height=26;coin.setAttribute('aria-hidden','true');
+ coin.getContext('2d').drawImage(this.textures.get('silver-coin').getSourceImage(),0,0);
+ balance.textContent=String(this.gold);wallet.append(coin,balance);
+ cards.id='cards';cards.className=deal?'deal':'';m.append(cards);
  this.offers.forEach((o,i)=>{let c=document.createElement('div');cards.append(c);if(!o){c.textContent='已售出';return} const emblem=document.createElement('i'),name=document.createElement('strong'),detail=document.createElement('small');
  c.dataset.tier=o.q;c.dataset.suit=o.merc?'佣兵':'道具';emblem.append(o.merc?mercenaryPortrait(this,o):itemIcon(o.id));
  emblem.setAttribute('aria-hidden','true');
  name.textContent=o.merc?troops[o.id][0]:items[o.id][0];
  const target=purchaseMergeTarget(this.army,o);
- detail.textContent=target?'购买合成 '+roman[o.q+1]+' 阶':o.merc?'佣兵':items[o.id][2];
+ detail.textContent=o.merc?troopAttackTraits[o.id]+'。'+(target?'购买合成 '+roman[o.q+1]+' 阶':'3 名Ⅳ阶'+troops[o.id][0]+'可召唤'+soulTypes[o.id].name+'战魂'):items[o.id][2];
  c.style.setProperty('--delay',i*45+'ms');c.classList.toggle('locked',o.lock);c.append(cardRank(o.q),emblem,name,detail);const full=o.merc?this.army.length>=armyCapacity&&!target:!canEquipItem(this.bag,o.id);
  const reason=full?(o.merc?'满编':'已满'):this.gold<o.price?'差 '+(o.price-this.gold)+' 银币':'';
  const price=document.createElement('span');

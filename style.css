@@ -248,12 +248,12 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:no
 #cards{gap:clamp(3px,.8vw,6px)}
 .upgrade-card,#cards>div{
   background:#403739;color:#f5e9d4;border:1px solid #927a60;border-radius:5px;
-  box-shadow:0 3px 0 #756448;min-height:clamp(142px,29vh,174px);gap:5px;text-align:center
+  box-shadow:none;min-height:clamp(142px,29vh,174px);gap:5px;text-align:center
 }
 .upgrade-card[data-tier],#cards>[data-tier]{background:var(--rank-face)}
-#cards>div.locked{border-color:#dfc094;box-shadow:0 3px 0 #756448}
+#cards>div.locked{border-color:#dfc094;box-shadow:none}
 :root{--tier-0:#4b5141;--tier-1:#526775;--tier-2:#706174;--tier-3:#715331;}
-.upgrade-card[data-tier="0"],#cards>[data-tier="0"]{--rank-face:var(--tier-0);--rank-ring:#cad1a9}
+.upgrade-card[data-tier="0"]{--rank-face:#48413e;--rank-ring:#d4b889}
 .upgrade-card[data-tier="1"],#cards>[data-tier="1"]{--rank-face:var(--tier-1);--rank-ring:#b5cad3}
 .upgrade-card[data-tier="2"],#cards>[data-tier="2"]{--rank-face:var(--tier-2);--rank-ring:#cfc0d2}
 .upgrade-card[data-tier="3"],#cards>[data-tier="3"]{--rank-face:var(--tier-3);--rank-ring:#f1cc85}
@@ -347,7 +347,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:no
 #cover #camp-actions button{
   display:grid;justify-items:center;align-content:start;gap:5px;min-height:112px;margin:0;padding:9px 4px 8px;
   background:linear-gradient(165deg,#464447,#322f32 95%);color:#fff2da;border:1px solid #756b5f;
-  border-top:3px solid #b9a589;border-radius:5px;box-shadow:0 3px 0 #171618;text-align:center;line-height:1.3
+  border-radius:5px;box-shadow:0 3px 0 #171618;text-align:center;line-height:1.3
 }
 #camp-actions button i{
   display:grid;place-items:center;width:38px;height:38px;border:1px solid #d2bea0;border-radius:50%;
@@ -404,7 +404,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:no
 #cards>[data-tier="1"] {--rank-ring:#dcc0f1;--rank-face:#564159}
 #cards>[data-tier="2"] {--rank-ring:#ffbc78;--rank-face:#684735}
 #cards>[data-tier="3"] {--rank-ring:#ffa99a;--rank-face:#693d40}
-#cards>div {padding:9px 4px 6px;border:1px solid #756b5f;border-top:3px solid var(--rank-ring,#655e56);border-radius:5px;justify-content:flex-start;background:#363437;box-shadow:0 3px 0 #171618}
+#cards>div {padding:9px 4px 6px;border:1px solid #756b5f;border-radius:5px;justify-content:flex-start;background:#363437;box-shadow:none}
 #cards>[data-tier] {background:linear-gradient(165deg,var(--rank-face),#322f32 95%)}
 #cards .card-rank {color:var(--rank-ring);align-self:flex-end;font:600 11px Georgia,serif}
 #cards i {width:clamp(34px,5.5vw,48px);height:clamp(34px,5.5vw,48px);flex:none;border:1px solid #d2bea0;background:radial-gradient(circle at 38% 28%,#f6e9cd,#c3ae8b);box-shadow:0 2px 3px #211d20}
@@ -422,7 +422,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:no
 .refit-inventory section>strong,.commander-stats h3 {display:block;border-bottom:1px solid #605a52;padding-bottom:5px;color:#ead9bc}
 .refit-slots {row-gap:6px;margin-top:6px}
 .refit-slots.item-slots {
-  --item-row:4.25rem;
+  --item-row:44px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,64px),64px));
   --item-gap:6px;
   row-gap:var(--item-gap);
   grid-auto-rows:var(--item-row);
@@ -433,7 +434,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:no
   scrollbar-width:thin;
   scrollbar-color:#97856c transparent;
 }
-.refit-slots .item-icon {width:32px;height:32px}
+#modal .item-slots>button {align-content:center;gap:1px;min-width:0;padding:0;font-size:11px}
+.refit-slots .item-icon {width:24px;height:24px}
 #modal .refit-slots button[aria-pressed=true] .item-icon {filter:drop-shadow(0 0 3px #ffe19a)}
 .item-actions:not(:empty){display:grid;gap:4px;margin-top:8px}
 .item-actions small{color:#dfd1b8}
@@ -573,3 +575,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:no
 #cards>div>button[aria-pressed]{position:absolute;inset:4px auto auto 5px;width:25px;height:25px;min-width:0;min-height:0;margin:0;padding:2px;border-radius:4px;background:#383437;z-index:2}
 #cards button.offer-lock[aria-pressed=true]{background:#554432;border-color:#d9b576}
 #cards .offer-lock canvas{pointer-events:none}
+
+#field #modal:has(.upgrade-hand)>p {font-size:clamp(18px,3vw,22px);font-weight:800;line-height:1.25;color:#302013;text-shadow:0 1px 0 #eedbb8;text-align:center}
+.refit-wallet{display:flex;align-items:center;gap:4px}
+.refit-wallet canvas{width:32px!important;height:26px!important;flex:none}
+#modal .refit-wallet strong{font-size:20px;line-height:1.1}

@@ -153,10 +153,11 @@ const soulTechniques={
       mark(origin,angle,area.length,'spear');sweep(area,.65);
     });
   },
-  huangzhong({scene,spirit,level,target,origin,angle,area,hit,mark,later}){
+  huangzhong({scene,spirit,level,target,origin,inReach,hit,mark,later}){
     const weak=level>=3&&spirit.focus===target&&spirit.focusHits>=2;
     const contact=pointOf(target.s);
-    if(target.hp<=0||!soulStrikeContains(area,target.s)||!hit(target,weak?1.65:1)){
+    const angle=heading(origin,contact);
+    if(!inReach(target)||!hit(target,weak?1.65:1)){
       spirit.focus=null;spirit.focusHits=0;return;
     }
     spirit.focusHits=weak?0:spirit.focus===target?spirit.focusHits+1:1;spirit.focus=target;

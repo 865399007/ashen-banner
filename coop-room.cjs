@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
-const {arena,medicTreatmentRange,medicTreatmentInterval,medicNeedlePower,medicId,medicPulseCount,medicPulseAmount,medicineGear,treatmentAmount,treatmentPulses,equipmentSpeedFactor,itemSaleValue,canEquipItem,equippedCount,equipmentCapacity,wildBeasts,wildlifeArrivals,takeWildlife,eliteArrivalTimes,spawnDueElite,delayNextElite,recruitMercenary,campaigns,recruitOffer,villageEnemy,troops,commanders,items,finalWave,startFinalGuards,stepFinalGuards,waveDurationSeconds,tier,refitPrice,refreshPrice,pick,distance}=require('./rules');
+const {enemyMarchFactor,mercenaryPosition,waveSpawnGroup,ordinarySpawnRate,combatDropCoins,xpAfterCombatDrop,arena,medicTreatmentRange,medicTreatmentInterval,medicNeedlePower,medicId,medicPulseCount,medicPulseAmount,medicineGear,treatmentAmount,treatmentPulses,equipmentSpeedFactor,itemSaleValue,canEquipItem,equippedCount,equipmentCapacity,wildBeasts,wildlifeArrivals,takeWildlife,eliteArrivalTimes,spawnDueElite,delayNextElite,recruitMercenary,campaigns,recruitOffer,villageEnemy,troops,commanders,items,finalWave,startFinalGuards,stepFinalGuards,waveDurationSeconds,tier,refitPrice,refreshPrice,pick,distance}=require('./rules');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 function move(a,b,amount){
   const d=distance(a,b);if(!d)return;
@@ -96,14 +96,18 @@ function tick(r,dt,now=Date.now()){
  r.clock+=dt;r.time-=dt;r.spawn-=dt;r.effects=r.effects.filter(f=>f.until>r.clock);
  if(r.wave===finalWave&&r.players.some(p=>p.hp>0))stepFinalGuards(r.finalGuards,dt,r.enemies,()=>spawn(r));
  spawnDueElite(r.eliteArrivals,r.time,r.enemies,()=>spawn(r,false,true));
- if(r.wave<finalWave&&r.spawn<=0&&r.enemies.length<75){spawn(r,false,false,takeWildlife(r.wildlifeArrivals,r.time,'border',r.wave));r.spawn=Math.max(.32,.85-r.wave*.035)}
+ if(r.wave<finalWave&&r.spawn<=0){
+   const group=waveSpawnGroup(r.wave,r.enemies.length,true);
+   for(let i=0;i<group;i++)spawn(r,false,false,i===0?takeWildlife(r.wildlifeArrivals,r.time,'border',r.wave):null);
+   if(group)r.spawn=Math.max(.32,.85-r.wave*.035)/ordinarySpawnRate;
+ }
  for(const p of r.players){
    if(p.hp<=0)continue;
    const d=Math.max(1,Math.hypot(p.dx,p.dy));p.x=clamp(p.x+p.dx/d*p.speed*dt,arena.left+12,arena.right-12);p.y=clamp(p.y+p.dy/d*p.speed*dt,arena.top+24,arena.bottom-16);
    p.invul-=dt;
    for(const [i,a] of [p,...p.army].entries()){
      const stats=i?troops[a.id]:null;
-     if(i){const angle=2*Math.PI*(i-1)/p.army.length;move(a,{x:p.x+31*Math.cos(angle),y:p.y+31*Math.sin(angle)},210*dt)}
+     if(i)move(a,mercenaryPosition(p,i-1,p.army.length,31,0),210*dt);
      a.cd-=dt;const e=nearest(a,r.enemies);
      if(i&&a.id===medicId){
        if(a.pulses&&r.clock>=a.pulseAt){teamPulse(r,a,p);a.pulses--;a.pulseAt=r.clock+.28}
@@ -123,7 +127,7 @@ function tick(r,dt,now=Date.now()){
  for(const e of r.enemies){
    const p=nearest(e,r.players.filter(p=>p.hp>0));if(!p)break;
    const beast=wildBeasts[e.skin];
-   move(e,p,(beast?beast.speed+r.wave:(27+r.wave)*1.4)*dt);
+   move(e,p,(beast?beast.speed+r.wave:(27+r.wave)*1.4)*enemyMarchFactor(r.wave)*dt);
    if(distance(e,p)<(beast?.reach??15)&&p.invul<=0){p.hp=Math.max(0,p.hp-(e.boss?22:(beast?.damage??6)+r.wave));p.invul=.5;if(!p.hp){p.down=15;p.rescue=0}}
  }
  if(r.players.every(p=>p.hp<=0)){r.phase='lost';return}
@@ -135,9 +139,9 @@ function tick(r,dt,now=Date.now()){
  }
  for(let i=r.loot.length-1;i>=0;i--){
    const l=r.loot[i],p=nearest(l,r.players.filter(p=>p.hp>0));if(!p)continue;
-   if(distance(l,p)<70)move(l,p,220*dt);
+   if(distance(l,p)<56)move(l,p,220*dt);
    if(distance(l,p)>13)continue;
-   r.loot.splice(i,1);p.gold+=2;if(l.box)p.boxes.push(pick(roomGear(r,p))??0);r.xp++;
+   r.loot.splice(i,1);p.gold+=combatDropCoins();if(l.box)p.boxes.push(pick(roomGear(r,p))??0);r.xp=xpAfterCombatDrop(r.xp);
    if(r.xp>=8+r.level*3){r.xp-=8+r.level*3;r.level++;for(const teammate of r.players)teammate.pending++}
  }
  if(r.time<=0&&r.wave<finalWave)refit(r);

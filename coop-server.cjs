@@ -15,7 +15,7 @@ setInterval(()=>{
    for(let i=0;i<steps;i++)tick(r,step,now);
  }
 },16);
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.png':'image/png','.svg':'image/svg+xml','.ttf':'font/ttf'};
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.png':'image/png','.svg':'image/svg+xml','.ttf':'font/ttf','.mp3':'audio/mpeg'};
 const publicFiles=new Set(['index.html','style.css','assets/fonts/banner-sans.css','assets/fonts/banner-sans.ttf',...Array.from(fs.readFileSync(path.join(__dirname,'index.html'),'utf8').matchAll(/<script src="([^"?]+)/g),m=>m[1])]);
 http.createServer(async(req,res)=>{
  const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
@@ -41,7 +41,7 @@ http.createServer(async(req,res)=>{
    action(r,p,b.action);return send(200,{state:snapshot(r,p)});
  }
  const file=route==='/'?'index.html':decodeURIComponent(route.slice(1));
- if(req.method!=='GET'||(!publicFiles.has(file)&&!/^assets\/[\w/-]+\.(png|svg)$/.test(file)))return send(404,{error:'未找到'});
+ if(req.method!=='GET'||(!publicFiles.has(file)&&!/^assets\/[\w/-]+\.(png|svg)$/.test(file)&&!/^assets\/music\/[\w-]+\.mp3$/.test(file)))return send(404,{error:'未找到'});
  const loc=path.join(__dirname,file);if(!fs.existsSync(loc))return send(404,{error:'未找到'});
  res.writeHead(200,{'Content-Type':mime[path.extname(loc)],'Cache-Control':'no-cache'});fs.createReadStream(loc).pipe(res);
  }catch{if(!res.headersSent)send(400,{error:'请求无效'});else res.end()}

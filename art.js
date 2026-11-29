@@ -155,6 +155,13 @@ function meadow(c,p,cover) {
   if(cover){const fade=c.createLinearGradient(0,560,505,130);fade.addColorStop(0,'#263224e8');fade.addColorStop(.8,'#24302242');fade.addColorStop(1,'#24302200');c.fillStyle=fade;c.fillRect(0,0,960,600)}
 }
 const WALK_FRAMES=12;
+// Support foot rolls from heel to toe before the shorter return arc.
+const commanderSteps=[
+  [17,0,-.16],[12,0,-.05],[7,0,0],[2,0,0],
+  [-4,0,0],[-10,0,.10],[-15,0,.20],[-17,2.5,.24],
+  [-11,6,.17],[-1,8,.05],[10,6,-.07],[16,2.5,-.13]
+];
+const COMMANDER_STRIDE_DISTANCE=40;
 const commanderSwingAngles=[-.8,-.52,.15,.98,1.38,1.08,.7];
 const COMMANDER_CLOTH_FRAMES=12;
 const COMMANDER_BATTLE_SCALE=.34;
@@ -176,7 +183,7 @@ const bannerUniforms=[
 ];
 function bannerCommander(c,phase,swing=null,clothPhase=phase,rank=0,walking=false,raise=0,mounted=false){
   const u=bannerUniforms[rank],step=Math.sin(phase),wind=Math.sin(clothPhase-.55);
-  const torsoX=step*(rank===4?.8:1.3),torsoY=-(rank===4?2:3.4)*step*step;
+  const torsoX=step*(rank===4?.8:1.3),torsoY=walking?.95*Math.sin(2*phase+.25):-(rank===4?2:3.4)*step*step;
   const clothAmplitude=walking?.7:.17;
   const plumeSwing=walking?Math.sin(phase-1.05):0;
   c.save();c.scale(.21875,.21875);c.lineJoin='round';c.lineCap='round';
@@ -218,24 +225,44 @@ function bannerCommander(c,phase,swing=null,clothPhase=phase,rank=0,walking=fals
   c.restore();
 
   for(const [x,side] of [[rank===4?151:145,1],[rank===4?100:105,-1]]){
-    c.save();c.translate(x+step*side*6,side*step*3);
+    const stride=walking&&!mounted?commanderSteps[(Math.round(phase*WALK_FRAMES/TAU)+(side>0?0:6))%WALK_FRAMES]:null;
+    c.save();c.translate(stride?125+side*11:x+step*side*6,stride?0:side*step*3);
     if(mounted){c.translate(0,174);c.rotate(-.48*side);c.scale(1,.72);c.translate(0,-174)}
-    fill('M-9 172 L10 173 L9 197 L7 207 L-8 207 L-12 189Z','#514237');
+    if(stride){
+      const [travel,lift,pitch]=stride,pivot=pitch>0?14:-9;
+      // Solve from the boot cuff so the greave stays attached as the sole rolls.
+      const ankle=travel+pivot*(1-Math.cos(pitch))+13*Math.sin(pitch);
+      const ankleY=218-lift-pivot*Math.sin(pitch)-13*Math.cos(pitch);
+      const hipY=171+torsoY,dx=ankle-torsoX,dy=ankleY-hipY,d=Math.hypot(dx,dy);
+      const bend=Math.sqrt(Math.max(0,19*19-d*d/4));
+      const knee=torsoX+dx/2+bend*dy/d,kneeY=hipY+dy/2-bend*dx/d;
+      fill(`M${torsoX-9} ${hipY} L${torsoX+9} ${hipY} L${knee+8} ${kneeY} Q${knee+5} ${kneeY+6} ${knee-8} ${kneeY+3}Z`,'#514237');
+      c.save();c.translate(ankle,ankleY);c.rotate(Math.atan2(knee-ankle,ankleY-kneeY));
+      c.translate(0,-205);
+    }else fill('M-9 172 L10 173 L9 197 L7 207 L-8 207 L-12 189Z','#514237');
     fill('M-9 188 L9 186 L7 205 L-7 205Z',rank?u.metal:'#b19a79');
     line('M-7 193 L7 197 M-7 200 L7 195',rank?u.shade:'#806b54',1.6);
+    if(rank)fill('M-9 190 L10 187 L10 192 L-9 195Z',u.trim);
+    if(stride){
+      c.restore();
+      const [ankle,lift,pitch]=stride;
+      const pivot=pitch>0?14:-9;
+      c.translate(ankle+pivot,218-lift);c.rotate(pitch);c.translate(-pivot,-218);
+    }
     fill('M-8 202 Q0 199 8 201 L10 210 Q17 212 17 217 Q5 220 -12 218 Q-13 211 -8 202Z',rank===2||rank===3?'#303840':'#503c32');
     fill('M-12 215 Q2 217 16 214 L17 218 Q5 221 -12 219Z','#322a26');
-    if(rank)fill('M-9 190 L10 187 L10 192 L-9 195Z',u.trim);
     c.restore();
   }
 
   // Shift weight over the planted foot without pitching the spine.
   c.translate(torsoX,torsoY);
-  fill('M99 135 L147 135 L158 182 Q146 187 134 186 L130 176 L127 187 L86 186 Q90 165 99 135Z',glaze(rank?u.metal:'#797548',rank?u.shade:'#504e35',142,188));
+  const hem=walking?Math.sin(phase-.55)*(rank?.65:1):0;
+  const leftLift=Math.max(0,hem)*5,rightLift=Math.max(0,-hem)*5;
+  fill(`M99 135 L147 135 L${158+3*hem} ${182-rightLift} Q146 ${187-rightLift} 134 186 L130 176 L127 187 L${86+4*hem} ${186-leftLift} Q90 165 99 135Z`,glaze(rank?u.metal:'#797548',rank?u.shade:'#504e35',142,188));
   if(rank){
     const skirt=rank===4?'#494c46':u.shade;
     for(const [x,dir] of [[94,1],[139,-1]]){
-      c.save();c.translate(x,148);c.transform(1,0,-dir*.15,1,0,0);
+      c.save();c.translate(x,148);c.rotate(-hem*.075);c.transform(1,0,-dir*.15,1,0,0);
       fill('M0 0 L14 0 L15 30 L-2 33Z',u.trim);
       fill('M2 2 L12 1 L13 27 L1 29Z',skirt);
       line('M4 7 L12 6 M3 13 L12 12',u.metal,1.8);c.restore();
@@ -244,7 +271,7 @@ function bannerCommander(c,phase,swing=null,clothPhase=phase,rank=0,walking=fals
     fill('M115 147 L134 146 L136 179 L126 186 L114 179Z',rank===2?'#507389':rank===4?'#a44e39':u.shade);
     fill('M115 165 L126 174 L136 162 L135 169 L126 180 L115 171Z',rank===2?'#f0f2ed':u.trim);
   }else{
-    line('M102 150 L97 175 M141 149 L145 175','#484833',2);
+    line(`M102 150 L${97+2*hem} ${175-leftLift*.6} M141 149 L${145+2*hem} ${175-rightLift*.6}`,'#484833',2);
   }
 
   // The free arm swings from the shoulder and settles beside the belt.
@@ -329,7 +356,7 @@ function bannerCommander(c,phase,swing=null,clothPhase=phase,rank=0,walking=fals
   }
   if(walking){
     // Let the head settle after each footfall while keeping the eye line level.
-    c.translate(0,1.1*Math.sin(2*phase-.6));
+    c.translate(0,-torsoY*.65+.20*Math.sin(2*phase-.6));
   }
   if(!rank){
     fill('M109 68 Q111 53 131 53 Q151 53 155 69 L154 84 Q153 91 147 95 C143 98 139 101 134 101 C128 101 121 97.5 115 94 Q108 90 107 84 Q106 77 109 68Z',skin);
@@ -339,7 +366,7 @@ function bannerCommander(c,phase,swing=null,clothPhase=phase,rank=0,walking=fals
     const lower=10*clothAmplitude*Math.sin(clothPhase-1.1);
     const tip=15*clothAmplitude*Math.sin(clothPhase-1.65);
     const lift=3*clothAmplitude*Math.cos(clothPhase-1.65);
-    c.save();c.translate(103,49);
+    c.save();c.translate(115,34);c.rotate(.14);
     fill(`M4 2 C-4 -15 -16 -17 -23 -8
       C-30 1 -30 10 ${-29+middle} 23
       C${-28+middle} 37 ${-35+lower} 47 ${-44+tip} ${54+lift}
@@ -356,7 +383,7 @@ function bannerCommander(c,phase,swing=null,clothPhase=phase,rank=0,walking=fals
     fill('M122 61 Q133 46 144 46 Q151 47 154 55 Q147 49 141 52 Q134 53 122 61Z','#624b42');
     fill('M99 60 Q126 50 156 57 L157 65 Q129 59 100 69Z','#545e56');
     line('M101 61 Q130 53 154 59','#a5ab93',2);
-    line('M97 49 Q99 43 104 41','#a23a30',4.6);line('M97 47 Q99 43 102 42','#dc7050',1.6);
+    line('M110 35 Q112 30 116 28','#a23a30',4.6);line('M110 33 Q112 30 115 29','#dc7050',1.6);
   }else{
     fill('M103 67 Q102 49 125 48 Q151 46 158 66 L156 84 Q155 91 148 96 C143 99 139 102 134 102 C127 102 119 98 113 94 Q106 90 106 84Z',skin);
     oval(c,107,84,5.4,6.5,'#d9a57c');
@@ -872,6 +899,7 @@ function miniature(c,p,id,phase=0,q=0,weaponInk,pose=0,variant='',enemyCloth=cam
   }
 }
 function campaignGeneral(c,stageKey,phase){
+  if(stageKey==='ossuary'){skeletonSoldier(c,13,phase,true);return}
   const cloth=campaigns[stageKey].colors,step=Math.sin(phase);
   const fill=(d,color)=>{c.fillStyle=color;c.fill(new Path2D(d))};
   const line=(d,color,width)=>{c.strokeStyle=color;c.lineWidth=width;c.stroke(new Path2D(d))};
@@ -1108,25 +1136,213 @@ function paintWildBeast(c,id,phase){
   c.restore();
 }
 
+function paintWarTransport(c,id,phase,colors){
+  const step=Math.sin(phase),elephant=id==='elephant';
+  const ink='#493827',brass='#bb9150';
+  function shape(d,color){
+    const p=new Path2D(d);c.fillStyle=color;c.fill(p);c.strokeStyle=ink;c.lineWidth=.8;c.stroke(p);
+  }
+  function line(d,color,w){c.strokeStyle=color;c.lineWidth=w;c.stroke(new Path2D(d))}
+  function wash(d,color){c.fillStyle=color;c.fill(new Path2D(d))}
+  function shaded(top,bottom,y1,y2){
+    const g=c.createLinearGradient(0,y1,0,y2);g.addColorStop(0,top);g.addColorStop(1,bottom);return g;
+  }
+  c.save();c.lineJoin='round';c.lineCap='round';shadow(c,33,41,elephant?20:22);
+  for(const [x,side,far] of (elephant?[[19,1,true],[43,-1,true],[15,-1,false],[39,1,false]]:[[40,1,true],[51,-1,true],[37,-1,false],[49,1,false]])){
+    const toe=x+side*step*(elephant?2:3.6),floor=41-(far?1.4:0)-Math.max(0,-side*Math.cos(phase))*(elephant?1:2);
+    const knee=x+(toe-x)*.48+(elephant?0:side);
+    if(elephant){
+      shape(`M${x-3} 27 Q${x-3.6} 31 ${knee-2.4} 35 L${toe-2.7} ${floor-1} Q${toe-2} ${floor+1} ${toe+3.5} ${floor} L${toe+3.3} ${floor-2} Q${knee+1.8} 34 ${x+3.5} 28Z`,far?'#665f54':'#968a77');
+      if(!far){line(`M${knee-1.5} 35 q1 .7 3 .2`,'#71685b',.65);for(const k of [0,1.8])oval(c,toe+k,floor-.8,.7,.65,'#c0ae8f')}
+    }else{
+      shape(`M${x-2.3} 28 Q${x+3} 27 ${knee+1.3} 34 L${toe+.5} ${floor-2.2} l1.6 1.1 -2.8 .4 L${knee-1.3} 35Z`,far?'#906d50':'#ca9f72');
+      shape(`M${toe-.8} ${floor-2} l2.2 -.2 1.4 2 -3.9 .2Z`,'#564537');
+    }
+  }
+  c.translate(0,-Math.abs(step)*(elephant?.5:.8));
+  const riderX=elephant?26:17,riderY=elephant?11:17;
+  if(elephant){
+    shape('M10 25 Q9 15 19 14 Q32 11 43 16 L49 20 L47 30 Q37 35 23 33 Q13 34 10 28Z',shaded('#b4a893','#797263',15,34));
+    line('M11 20 Q8 23 8 33 l-2 3','#685d4e',1.5);
+    shape('M18 15 L38 15 L39 28 L35 30 L18 27Z',colors.base);
+    line('M19 24 L35 27 L37 25',brass,1.7);
+    wash('M20 17 L35 17 L35 25 L21 23Z',colors.shadow);
+    shape('M23 19 L26 20 L28 18 L30 21 L33 21 L28 24Z',brass);
+    for(const x of [21,25,29,33])line(`M${x} ${27+(x-21)*.16} l-.3 2`,'#c49a57',1);
+    shape('M38 17 Q42 12 51 15 Q57 17 57 24 Q56 32 61 33 Q64 33 64 29 Q67 37 60 38 Q53 38 51 27 L43 28Z','#a49a86');
+    shape('M40 17 Q48 14 50 19 Q51 24 44 29 Q39 28 38 22Z',shaded('#ac9c86','#776f60',16,28));
+    line('M40 20 Q43 16 47 18 M41 24 Q42 26 44 26 M56 28 l-2.4 .9 M57 30 l-2 .8','#756957',.7);
+    wash('M43 15 L49 14 L55 17 L55 20 L51 19 L49 21 L47 17Z',colors.base);
+    line('M45 15 L50 16 L54 18','#ddbd78',1);
+    shape('M53 26 Q56 31 61 27 Q58 33 54 30Z','#cdb68f');
+    shape('M50.8 25.4 Q54 30.8 59.3 28.4 Q56 34 52.6 30.4Z','#f0dcb4');
+    line('M57.5 32 Q58.5 33 59.5 32.6 M59.2 34.4 Q60.5 35 61.4 34.3','#887964',.65);
+    line('M45 15 L54 17 L55 21',brass,1.6);
+    oval(c,53,21.2,1,.9,ink);
+    shape('M16 12 L38 12 L37 17 L17 17Z','#775334');
+    line('M17 13 V5 M37 13 V5',ink,1.2);
+  }else{
+    shape('M32 28 Q31 23 36 22 Q40 21 45 23 Q48 22 50 18 L52 15 L52 12 L55 15 L58 13 L57.7 17 Q59 18 60 20 L64 22 L63.5 24.6 Q62 26 59.8 24.8 L56 23.6 Q54 25 53 29 Q51 34 46 32 Q42 34 37 32 Q33 33 32 28Z',shaded('#f1cea1','#ae825a',19,34));
+    wash('M33 26 Q34 21 40 23 Q35 24 35 28 L36 30 Q33 30 33 26Z','#e1bd91');
+    wash('M45 24 Q48 23 52 19 Q51 24 48 26 L46 31 L43 31 Q45 28 45 24Z','#b18661');
+    shape('M46 24 L50 17 L53 16 L54 17 L51 20 L50 25Z','#7c6045');
+    shape('M34 23 Q30 21 29 26 Q28 30 26 31 Q29 32 31 29 L30 32 Q34 29 34 23Z','#75523b');
+    oval(c,57.5,19.7,.85,.85,ink);oval(c,62.4,22.8,.64,.42,ink);
+    shape('M37 22 L44 22.5 L45 28 L42 29.5 L37 27Z',colors.base);
+    line('M38 26 L42 28 L44 27',brass,.85);
+    line('M53 18 L58 22 L61 21 M49 23 L51 29 L48 31','#634732',1.6);
+    oval(c,50.4,28.8,1.1,1,brass);
+    line('M47 23 L50 30 M59 21 L60 24 L44 29 L23 25','#735138',1);
+    line('M15 32 L49 29','#986f43',2);
+    line('M11 25 L10 8','#695036',1.4);
+    shape('M10 8 L16 9 L14 11 L16 12 L10.3 11.3Z',colors.base);
+    oval(c,10,7.5,1.1,1.2,brass);
+  }
+  c.save();c.translate(riderX,riderY);
+  shape('M-3 3 Q0 1 3 3 L5 11 L-5 11Z',colors.base);
+  wash('M-3 4 L0 5 L3 4 L3 8 L-3 8Z','#595449');
+  line('M-2.6 5.5 L2.5 5.7 M-2.7 7 L2.7 7.3','#a79878',.65);
+  shape('M-3 -1 Q-4 -5 1 -5 L4 -3 L4 0 L5 1 L2 3 L-1 3Z','#d7ab77');
+  shape('M-4 -2 Q-4 -7 0 -7 Q4 -7 4 -3 L6 -2Z',colors.shadow);
+  wash('M-3.5 -3.5 Q-3 -6.4 -.5 -6.3 L-1.3 -3.6Z',colors.light);
+  line('M-4 -2.5 L4 -3',brass,.85);oval(c,2.6,-.8,.5,.58,ink);
+  line('M1 5 L5 7 L9 6','#b88f65',1.6);
+  c.restore();
+  if(elephant){
+    shape('M13 6 Q19 3 26 1 Q32 2 40 6 L39 7 L14 7Z',shaded(colors.light,colors.shadow,1,7));
+    line('M26 2 L20 5.7 M26 2 L32 5.7 M14 6 L39 6',brass,.75);
+    line('M17 13 L37 13 M20 13 V10 M33 13 V10',brass,1.2);
+  }else{
+    line('M26 23 Q41 28 59 22 M25.5 24 Q42 29.2 60 23','#6b4b33',.65);
+    shape('M5 25 L26 25 L29 29 L25 35 L7 34Z','#997047');
+    wash('M6 27 L25 27 L24 32 L8 32Z','#7c5035');
+    line('M7 28 L24 28 M8 30 L24 30','#b38250',.7);
+    line('M7 26 L8 32 M23 26 L22 33','#504b41',1.5);
+    for(const x of [7,23])oval(c,x,26.6,.65,.65,brass);
+    line('M6 25.5 L25 25.5',brass,1.4);oval(c,13,34.5,6.8,6.8,ink);oval(c,13,34.5,5.7,5.7,'#b18958');oval(c,13,34.5,4.6,4.6,'#5e4735');
+    c.save();c.translate(13,34.5);c.rotate(phase);
+    for(let i=0;i<4;i++){line('M-4.8 0 H4.8','#c29863',1);c.rotate(Math.PI/4)}
+    c.restore();oval(c,13,34.5,1.5,1.5,brass);
+  }
+  c.restore();
+}
 function unitFrames(scene,id,key,paint){
   const rider=id===8||id===22;
+  const transport=id==='chariot'||id==='elephant';
   for(let frame=-1;frame<WALK_FRAMES;frame++){
-    paintTexture(scene,frame<0?key:key+'walk'+frame,rider?100:72,rider?96:80,(c,p)=>{
+    paintTexture(scene,frame<0?key:key+'walk'+frame,transport?136:rider?100:72,transport||rider?96:80,(c,p)=>{
       c.scale(2,2);
-      paint(c,p,frame<0?0:TAU*frame/WALK_FRAMES);
+      paint(c,p,frame<0?0:TAU*frame/WALK_FRAMES,frame);
     });
   }
 }
 
+// One foot from heel strike through toe-off and recovery. Each row gives
+// ankle travel, ankle lift and foot pitch; the opposite foot leads by half a cycle.
+const skeletonStride=[
+  [3.6,.15,-.24],[2.7,0,-.08],[1.6,0,0],[.4,0,0],[-.8,0,0],[-2,.3,.10],
+  [-3.2,.9,.27],[-3.6,2,.42],[-2.4,3.1,.43],[.1,3.5,.22],[2.3,2.6,-.04],[3.5,1.3,-.22]
+];
+function skeletonSoldier(c,id,phase,boss,rise=1,walkFrame=-1){
+  const step=Math.sin(phase),buried=1-rise,ink='#48413a',bone='#e8d9b3';
+  const shield=id===10,lance=id===11;
+  function path(d,color){c.fillStyle=color;c.fill(new Path2D(d))}
+  function stroke(d,color,w){c.lineWidth=w;c.strokeStyle=color;c.stroke(new Path2D(d))}
+  // A long bone narrows at the shaft and flares at the joint.
+  function shaft(x,y,tx,ty,w,shade){
+    c.save();c.translate(x,y);c.rotate(Math.atan2(ty-y,tx-x));
+    const len=Math.hypot(tx-x,ty-y);
+    path(`M0 ${-w} Q${len*.4} ${-w*.35} ${len-.8} ${-w} L${len+.35} 0 L${len-.4} ${w} Q${len*.45} ${w*.3} 0 ${w*.8} L-.6 0Z`,shade);
+    c.restore();
+  }
+  c.save();c.lineCap='round';c.lineJoin='round';
+  if(buried){
+    oval(c,18,34,11,2.2,'#584f43');
+    const grip=Math.sin(Math.min(1,rise*2.6)*Math.PI/2)*(1-Math.max(0,rise-.65)/.35);
+    for(const x of [7,28]){
+      oval(c,x,34-grip,2.6,1.6*grip+.1,bone);
+      stroke(`M${x-1} 34 l0 ${-2.6*grip} M${x+1} 34 l0 ${-2*grip}`,'#cbbd9d',1);
+    }
+    c.beginPath();c.rect(0,0,36,34);c.clip();
+  }else shadow(c,18,34,7);
+  const walking=walkFrame>=0;
+  const weightDrop=walking?-.28+.22*Math.sin(2*phase+.5):0;
+  const hipY=walking?21.8:23;
+  c.translate(0,buried*30+weightDrop);
+  const darkBone='#978c78',midBone='#beb29a',lightBone='#d8ccb3';
+  for(const side of [1,-1]){
+    const [travel,lift,pitch]=walkFrame<0?[0,0,0]:skeletonStride[(walkFrame+(side===1?6:0))%12];
+    const x=18+side*2.7;
+    const heel=x+side*(walking?1.6:2.9)+travel*.65;
+    const ankle=33-lift*.70-(side===1?.75:0)-weightDrop;
+    // Solve the knee forward so the femur and shin fold as the heel lifts.
+    const dx=heel-x,dy=ankle-hipY,d=Math.hypot(dx,dy);
+    const bend=Math.sqrt(Math.max(0,6.1*6.1-d*d/4));
+    const kneeOffset=walking?Math.min(bend,1.25+.84*lift):bend;
+    const knee=x+dx*.5+kneeOffset*dy/d,kneeY=hipY+dy*.5-kneeOffset*dx/d;
+    const shade=side===1?'#c3b69c':lightBone;
+    stroke(`M${x} ${hipY} L${knee} ${kneeY} L${heel} ${ankle}`,'#635e52',2.7);
+    shaft(x,hipY,knee,kneeY,1.45,shade);shaft(knee,kneeY,heel,ankle,1.18,shade);
+    c.save();c.translate(heel,ankle);c.rotate(pitch);
+    path('M-1 -1 L1 -1 l2.5 1.4 -.5 1 -4.2 -.1Z',shade);c.restore();
+  }
+  if(walking)c.scale(1,hipY/23);
+  // Leave dark openings between paired ribs; the sternum turns toward the viewer.
+  path('M14 11.8 L18 13 L22 11.8 Q24 14 22 17.6 L19 20 L16 19.5 Q12 17 13 13Z','#544f45');
+  shaft(17,10.6,18,22.4,1.05,darkBone);
+  for(const [y,w] of [[13.3,4.4],[15.4,4.6],[17.4,3.9],[19.1,2.9]]){
+    stroke(`M${18.6-w} ${y-.8} Q${15.4} ${y+1.4} 18.9 ${y+1.1}`,midBone,1.1);
+    stroke(`M${19+w} ${y-1} Q22 ${y+.8} 19.1 ${y+1.1}`,lightBone,1);
+  }
+  shaft(19,13.1,19,18.7,.8,lightBone);
+  path('M13.4 20.9 L16.3 21.2 L18.2 23.2 L20.4 21.6 L22.5 21 L22 24.1 L20.2 25.3 L18.6 24.5 L16.4 25.5 L14.5 24.1Z',midBone);
+  const hand=22+Math.min(6,buried*18),raised=Math.sin(Math.PI*rise);
+  shaft(13.6,12.9,9-raised,18.5,1.3,midBone);shaft(9-raised,18.5,6-raised*2,hand,1,lightBone);
+  shaft(22.7,12.5,25,18.3,1.25,darkBone);shaft(25,18.3,29,hand-2,1,midBone);
+  path('M12.8 13 Q14 10.8 16.3 11.8 L18.1 13.1 L17.4 14.1 L14 13.5Z',lightBone);
+  // Three-quarter skull: broad temple, recessed orbit, projecting cheek and narrow jaw.
+  path('M15.1 6.5 Q14.8 3.3 17.4 2.2 Q20.6 .9 23 2.9 L24.2 5.2 L23.8 6.4 L24.8 7.9 L23.5 8.5 L23.4 10.3 L21.4 11.8 L18.6 11.4 L17.6 9.4 L15.8 8.8Z',midBone);
+  path('M15.9 5.6 Q16 1.9 20.1 2 Q22.7 2.2 23.3 4.9 L20.4 5.6 L18.6 5.2 L17.4 7.3Z',lightBone);
+  path('M17.9 6 L20.8 6.1 L20.2 7.8 L18.6 8.1 L17.8 7.4Z M22 5.8 L23.7 5.5 L23.4 7 L22.3 7.4Z M21.6 7.5 L22.1 8.8 L20.9 8.9Z',ink);
+  path('M16.6 8 L18.2 8.6 L20.4 8.2 L19.5 9.3 L18.5 9.5 L19.3 10.6 L22.9 9.8 L21.6 11.3 L19 11.1Z','#887c69');
+  if(shield||boss){
+    path('M14 6.1 L14.7 3 L17.2 1.1 L21.4 .7 L23.7 2.1 L24.6 4.2 L19.4 4.8 L16 6.6 L15.9 9 L14.4 8Z',boss?'#665844':'#535b58');
+    stroke('M14.6 6 Q18.6 3.9 24.3 4',boss?'#b39966':'#92958a',.85);
+    path('M2.6 17.3 L7.8 15.6 L12 17.8 L11.2 24.8 L8.1 28.8 L5.4 27.8 L2.3 24Z','#414742');
+    stroke('M3.5 18 L7.7 16.8 L10.9 18.5 L10 24.7 L7.8 27.5',boss?'#a58b60':'#847f6d',1);
+    path('M7.6 19.2 L9 21.6 L7.7 24.5 L6.1 22.3Z','#8e8d7b');
+  }
+  if(boss){
+    path('M11 12.3 L14.1 10.4 L17.5 12.2 L16.4 15 L12.4 15.3 L10 14.3Z M21.4 12 L24 10.8 L26.9 13.7 L23.1 14.8Z','#675d4e');
+    stroke('M11.2 13.7 L14.1 14.5 L16.4 13.8 M23 13.7 L25.8 13.1','#b39a70',.8);
+    path('M14.4 20 L21.3 20.4 L21.7 22 L16.1 22 L13 28.9 L12 27.5 L11 28Z','#795443');
+  }
+  c.translate(29,hand-2);c.rotate(buried*.55+step*.08);
+  if(lance){
+    stroke('M-2 10 L3 -14','#735e48',1.5);path('M2 -13 L5 -19 L5 -13 L3 -10Z','#c5c7b9');
+  }else{
+    path(boss?'M0 0 L0 -13 L6 -18 L5 -7 L2 0Z':'M0 0 L1 -9 L5 -13 L4 -5 L2 0Z','#c4c3ac');
+    stroke('M-2 0 L3 1','#9d8158',1.5);
+  }
+  c.restore();
+}
+const skeletonRiseFrames=12;
 function enemyTexture(scene,stageKey,id,boss=false){
   const beast=wildBeasts[id];
   const key=beast?'wild-'+id:'man-'+stageKey+'-'+(boss?'boss':id);
   if(!scene.textures.exists(key)){
-    unitFrames(scene,id,key,(c,p,phase)=>{
-      if(beast)paintWildBeast(c,id,phase);
+    unitFrames(scene,id,key,(c,p,phase,frame)=>{
+      if(id==='chariot'||id==='elephant')paintWarTransport(c,id,phase,campaigns[stageKey].colors);
+      else if(stageKey==='ossuary')skeletonSoldier(c,id,phase,boss,1,frame);
+      else if(beast)paintWildBeast(c,id,phase);
       else if(boss)campaignGeneral(c,stageKey,phase);
       else miniature(c,p,id,phase,0,null,0,'',campaigns[stageKey].colors);
     });
+    if(stageKey==='ossuary'){
+      for(let i=0;i<skeletonRiseFrames;i++)paintTexture(scene,key+'rise'+i,72,80,c=>{
+        c.scale(2,2);skeletonSoldier(c,id,0,boss,i/skeletonRiseFrames);
+      });
+    }
     if(beast?.move){
       for(const pose of id==='tiger'?['aim','leap']:['aim']){
         paintTexture(scene,key+pose,72,80,c=>{c.scale(2,2);paintPredator(c,id,0,pose)});
@@ -1261,12 +1477,13 @@ function commanderTexture(scene,level,mountId){
     });
   }
   frame(base,0);
-  if(animal)scene.textures.get(base).movingSwing=(step,pose)=>{
+  const frames=animal?MOUNT_WALK_FRAMES:WALK_FRAMES;
+  scene.textures.get(base).movingSwing=(step,pose)=>{
     const key=base+'walk'+step+'swing'+pose;
-    if(!scene.textures.exists(key))frame(key,TAU*step/MOUNT_WALK_FRAMES,commanderSwingAngles[pose],0,true);
+    const phase=TAU*step/frames;
+    if(!scene.textures.exists(key))frame(key,phase,commanderSwingAngles[pose],phase,true);
     return key;
   };
-  const frames=animal?MOUNT_WALK_FRAMES:WALK_FRAMES;
   for(let i=0;i<frames;i++){
     const phase=TAU*i/frames;
     frame(base+'walk'+i,phase,null,phase,true);

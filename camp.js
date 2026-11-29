@@ -21,7 +21,7 @@ class GreyCamp {
   }
   stageOpen(key){
     const i=stageOrder.indexOf(key);
-    return i>=0&&(this.data.showDebugButtons===true||i===0||this.data.legacyStages?.includes(key)||Boolean(this.data.stages[stageOrder[i-1]]?.wins));
+    return i>=0&&(key==='ossuary'||this.data.showDebugButtons===true||i===0||this.data.legacyStages?.includes(key)||Boolean(this.data.stages[stageOrder[i-1]]?.wins));
   }
   troopOpen(id){return id===3?this.data.axe:![5,9].includes(id)||this.data.contracts.includes(id)}
   itemOpen(id){return !needsBlueprint(id)||this.data.blueprints.includes(id)}

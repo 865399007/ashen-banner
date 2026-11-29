@@ -1197,11 +1197,11 @@ class Battle extends Phaser.Scene{
  emblem.setAttribute('aria-hidden','true');
  name.textContent=o.merc?troops[o.id][0]:items[o.id][0];
  const target=purchaseMergeTarget(this.army,o);
- detail.textContent=o.merc?troopAttackTraits[o.id]+'。'+(target?'购买合成 '+roman[o.q+1]+' 阶':'3 名Ⅳ阶'+troops[o.id][0]+'可召唤'+soulTypes[o.id].name+'战魂'):items[o.id][2];
+ detail.textContent=o.merc?troopAttackTraits[o.id]+'。3 名Ⅳ阶'+troops[o.id][0]+'可召唤'+soulTypes[o.id].name+'战魂':items[o.id][2];
  c.style.setProperty('--delay',i*45+'ms');c.classList.toggle('locked',o.lock);c.append(cardRank(o.q),emblem,name,detail);const full=o.merc?this.army.length>=armyCapacity&&!target:!canEquipItem(this.bag,o.id);
  const reason=full?(o.merc?'满编':'已满'):this.gold<o.price?'差 '+(o.price-this.gold)+' 银币':'';
  const price=document.createElement('span');
- price.className='offer-price';price.textContent=o.price+' 银币';c.append(price);if(reason){price.textContent+=' · '+reason;}
+ price.className='offer-price';price.textContent=o.price+' 银币';c.append(price);if(target)price.textContent+=' · 合成'+roman[o.q+1]+'阶';if(reason){price.textContent+=' · '+reason;}
  const buy=this.button(c,'',()=>{
    if(this.offers[i]!==o||this.gold<o.price)return;
    if(o.merc){

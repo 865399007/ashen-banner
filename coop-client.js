@@ -291,8 +291,8 @@ function installCoop(scene){
          emblem.append(o.merc?mercenaryPortrait(scene,o):itemIcon(o.id));
          c.append(cardRank(o.q),emblem,name);
          const target=purchaseMergeTarget(p.army,o);
-         if(o.merc)c.append(node('small','',troopAttackTraits[o.id]+(target?'。购买合成 '+roman[o.q+1]+' 阶':'')));
-         const price=node('span','offer-price');price.textContent=o.price+' 银币';c.append(price);
+         if(o.merc)c.append(node('small','',troopAttackTraits[o.id]));
+         const price=node('span','offer-price');price.textContent=o.price+' 银币'+(target?' · 合成'+roman[o.q+1]+'阶':'');c.append(price);
          const buy=button(c,'','buy',i,p.gold<o.price||(o.merc?p.army.length>=armyCapacity&&!target:!canEquipItem(me.bag,o.id)));buy.className='buy';buy.setAttribute('aria-label',(target?'购买合成':'购买')+name.textContent);
          offerLock(button(c,'','lock',i),o.lock);
        });

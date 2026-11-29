@@ -134,10 +134,10 @@ class GreyCamp {
     if(section==='战役记录'){
       for(const [index,key] of stageOrder.entries()){
         const record=d.stages[key],open=this.stageOpen(key);
-        const progress=open?'最佳 '+(record?.best||0)+' 波 · 通关 '+(record?.wins||0)+' 次':'通关「'+campaigns[stageOrder[index-1]].name+'」解锁';
+        const progress=open?'最佳 '+Math.min(record?.best||0,finalWave)+' 波 · 通关 '+(record?.wins||0)+' 次':'通关「'+campaigns[stageOrder[index-1]].name+'」解锁';
         row(campaigns[key].name,campaignOpposition(campaigns[key])+'　·　'+progress);
       }
-      row('战役记录','最佳 '+d.best+'/'+finalWave+' 波　·　通关 '+d.victories+' 次。所有战役均在第 '+finalWave+' 波迎战统帅。');
+      row('战役记录','最佳 '+Math.min(d.best,finalWave)+'/'+finalWave+' 波　·　通关 '+d.victories+' 次。所有战役均在第 '+finalWave+' 波迎战统帅。');
       const box=row('老兵难度','通关后可消耗 1 枚军功章解锁。敌军生命 +25%，结算银币翻倍。');
       game.button(box,d.veteran?'切换普通':d.challenge?'切换老兵':'解锁老兵',()=>{
         if(!d.challenge){if(!d.victories||d.medals<1)return;d.medals--;d.challenge=true}

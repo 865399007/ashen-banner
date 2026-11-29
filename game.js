@@ -267,7 +267,7 @@ class Battle extends Phaser.Scene{
  }
  get debugSquadSize(){return $('debug-three').checked?3:6}
  get startingLevel(){return this.camp.data.showDebugButtons===true?20:1}
- resetRun(){Object.assign(this,{wave:1,runMount:this.camp.data.mount,debugTroops:new Set(),souls:[],summonedGenerals:new Set(),flagKills:0,earnedIron:0,eliteWins:[],hp:100+5*this.camp.level('vigor'),maxHP:100+5*this.camp.level('vigor'),gold:2*this.camp.level('supply'),kills:0,level:this.startingLevel,xp:0,pendingLevels:[],upgradeRefreshes:0,mercHaste:0,critBonus:0,armor:0,boxes:[],damage:1,speed:startingSpeed+this.commander.passives.reduce((v,p)=>v+(p.speedBonus??0),0),luck:0,army:[],bag:items.map(()=>0),offers:[],enemies:[],drops:[],actors:[],cleared:0});}
+ resetRun(){Object.assign(this,{wave:1,runMount:this.camp.data.mount,debugTroops:new Set(),ownedTroopMisses:{},souls:[],summonedGenerals:new Set(),flagKills:0,earnedIron:0,eliteWins:[],hp:100+5*this.camp.level('vigor'),maxHP:100+5*this.camp.level('vigor'),gold:2*this.camp.level('supply'),kills:0,level:this.startingLevel,xp:0,pendingLevels:[],upgradeRefreshes:0,mercHaste:0,critBonus:0,armor:0,boxes:[],damage:1,speed:startingSpeed+this.commander.passives.reduce((v,p)=>v+(p.speedBonus??0),0),luck:0,army:[],bag:items.map(()=>0),offers:[],enemies:[],drops:[],actors:[],cleared:0});}
  hud(){
    if(this.mode==='title')$('camp-wallet').textContent='银币 '+this.camp.data.silver+'　·　铁料 '+this.camp.data.iron+'　·　军功章 '+this.camp.data.medals;
    $('field').classList.toggle('low-health',this.mode==='fight'&&this.hp>0&&this.hp<=this.maxHP*.25);
@@ -920,7 +920,7 @@ class Battle extends Phaser.Scene{
    if(!this.eliteWins.includes(this.wave))this.eliteWins.push(this.wave);
  }else if(e.skin===4&&this.kills%4===0)this.earnedIron++;
  const chest=firstElite||Math.random()<(e.elite?.25:.006);
- const loot=chest?this.add.rectangle(x,y,12,9,0xf8c76a):this.add.image(x,y,'silver-coin').setScale(.62);
+ const loot=chest?this.add.rectangle(x,y,12,9,0xf8c76a):this.add.image(x,y,'silver-coin').setScale(.50);
  this.drops.push({s:loot,chest,crateTier:chest&&e.elite?eliteChestTier(this.wave):undefined});
  if(this.healDropsRemaining>0&&--this.killsUntilHeal===0){
    const jar=this.add.image(Phaser.Math.Clamp(x+12,8,952),Phaser.Math.Clamp(y,8,592),'dukang-wine-jar').setScale(.21).setDepth(y+2);
@@ -1170,7 +1170,8 @@ class Battle extends Phaser.Scene{
  roll(){const gearFull=!items.some((_,id)=>this.camp.itemOpen(id)&&canEquipItem(this.bag,id));const pool=troops.map((_,id)=>id).filter(id=>this.camp.troopOpen(id));let locked=this.offers.filter(o=>o?.lock),merc=locked.filter(o=>o.merc).length,gear=locked.length-merc;for(let i=0;i<4;i++){if(this.offers[i]?.lock)continue;let isMerc=gearFull||(this.wave<=2?(merc<2&&(gear>=2||Math.random()<(2-merc)/(4-merc-gear))):this.wave<=5&&merc===0&&this.offers.slice(i+1).every(o=>o?.lock)&&i===3?true:Math.random()<.35);
  let q=tier(this.wave,this.luck),id=isMerc?recruitOffer(pool,this.army):this.item(q,true);if(id<0&&this.wave<=2){this.offers[i]=null;gear++;continue}if(id<0){isMerc=true;id=recruitOffer(pool,this.army)}
  if(isMerc)merc++;else gear++;this.offers[i]={merc:isMerc,id,q,price:refitPrice(isMerc,id,q,this.wave),lock:false}}
- if(this.wave<=5&&!merc){let o=this.offers.find(o=>o&&!o.lock);if(o){const id=recruitOffer(pool,this.army);Object.assign(o,{merc:true,id,price:refitPrice(true,id,o.q,this.wave)})}}}
+ if(this.wave<=5&&!merc){let o=this.offers.find(o=>o&&!o.lock);if(o){const id=recruitOffer(pool,this.army);Object.assign(o,{merc:true,id,price:refitPrice(true,id,o.q,this.wave)})}}
+ ensureOwnedTroopOffer(this.offers,this.army,pool,this.ownedTroopMisses,this.wave,this.luck);}
  showCommanderStats(panel){
    const c=this.commander,percent=value=>statNumber(value*100)+'%';
    const damage=this.commanderDamage()*(this.souls.length?soulAttackMultiplier(this.souls[0].level):1);

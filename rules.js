@@ -6,8 +6,8 @@ function xpAfterCombatDrop(xp){return (Math.round(xp*3)+2)/3}
 const ordinarySpawnRate=1.15;
 // Boost opening approach speed, then taper as the larger waves arrive.
 function enemyMarchFactor(wave){return 1+.05*Math.max(0,Math.min(5,8-wave))}
-function combatDropCoins(){return Math.random()<.5?2:4}
-const finalWave=15;
+function combatDropCoins(){return 3}
+const finalWave=10;
 // Ordinary reinforcements arrive in groups; emerging enemies occupy a slot too.
 function waveSpawnGroup(wave,active,coop=false){
   const group=wave<5?1:wave<9?2:wave<12?3:4;
@@ -392,10 +392,33 @@ function recruitMercenary(army,offer,position){
   else return false;
   return true;
 }
+function ensureOwnedTroopOffer(offers,army,pool,misses,wave,luck){
+  const slots=offers.map((offer,i)=>offer?.lock?-1:i).filter(i=>i>=0);
+  if(!slots.length)return;
+  const ownedTroops=new Set(army.filter(unit=>pool.includes(unit.id)).map(unit=>unit.id));
+  for(const id of Object.keys(misses))if(!ownedTroops.has(Number(id)))delete misses[id];
+  const seen=id=>offers.some(offer=>offer?.merc&&offer.id===id);
+  for(const id of ownedTroops)misses[id]=seen(id)?0:(misses[id]||0)+1;
+  const due=[...ownedTroops].filter(id=>misses[id]>=4).sort((a,b)=>misses[b]-misses[a]);
+  if(!due.length)return;
+  const id=due[0];
+  const slot=slots.find(i=>offers[i]?.merc&&!ownedTroops.has(offers[i].id))
+    ??slots.find(i=>!offers[i]?.merc)??slots[0];
+  const q=offers[slot]?.merc?offers[slot].q:tier(wave,luck);
+  offers[slot]={merc:true,id,q,price:refitPrice(true,id,q,wave),lock:false};
+  misses[id]=0;
+}
 function recruitOffer(pool,army){
    const classes=['melee','pole','bow','melee','guard','bow','heavy','melee','pole','horse','medicine'];
-   const weights=pool.map(id=>army.some(a=>a.id===id)?4:army.some(a=>classes[a.id]===classes[id])?1.35:1);
+   if(!army.length)return pick(pool);
+   const owned=new Set(army.map(a=>a.id));
+   const repeats=pool.filter(id=>owned.has(id));
+   const fresh=pool.filter(id=>!owned.has(id));
+   if(!fresh.length)return pick(repeats);
+   if(repeats.length&&Math.random()<.20)return pick(repeats);
+   pool=fresh;
+   const weights=pool.map(id=>army.some(a=>classes[a.id]===classes[id])?1.35:1);
    let r=Math.random()*weights.reduce((a,b)=>a+b,0);
    return pool[weights.findIndex(w=>(r-=w)<0)]??pool[0];
  }
-if(typeof module!=='undefined'&&module.exports)module.exports={enemyMarchFactor,mercenaryPosition,waveSpawnGroup,ordinarySpawnRate,combatDropCoins,xpAfterCombatDrop,arena,mountRoster,medicTreatmentRange,medicTreatmentInterval,medicNeedlePower,medicineGear,treatmentAmount,treatmentPulses,medicId,medicPulseCount,medicPulseAmount,equipmentSpeedFactor,itemSaleValue,equipmentCapacity,equippedCount,canEquipItem,wildBeasts,wildlifeArrivals,takeWildlife,eliteArrivalTimes,spawnDueElite,delayNextElite,armyCapacity,purchaseMergeTarget,recruitMercenary,campaigns,recruitOffer,villageEnemy,troops,commanders,items,finalWave,startFinalGuards,stepFinalGuards,waveDurationSeconds,tier,refitPrice,refreshPrice,pick,distance};
+if(typeof module!=='undefined'&&module.exports)module.exports={enemyMarchFactor,mercenaryPosition,waveSpawnGroup,ordinarySpawnRate,combatDropCoins,xpAfterCombatDrop,arena,mountRoster,medicTreatmentRange,medicTreatmentInterval,medicNeedlePower,medicineGear,treatmentAmount,treatmentPulses,medicId,medicPulseCount,medicPulseAmount,equipmentSpeedFactor,itemSaleValue,equipmentCapacity,equippedCount,canEquipItem,wildBeasts,wildlifeArrivals,takeWildlife,eliteArrivalTimes,spawnDueElite,delayNextElite,armyCapacity,purchaseMergeTarget,recruitMercenary,campaigns,ensureOwnedTroopOffer,recruitOffer,villageEnemy,troops,commanders,items,finalWave,startFinalGuards,stepFinalGuards,waveDurationSeconds,tier,refitPrice,refreshPrice,pick,distance};

@@ -219,7 +219,7 @@ function installCoop(scene){
      s.lastHp=e.hp;s.wasBoss=e.boss;
    }
    for(const l of state.loot){
-     const s=draw('l'+l.id,l.x,l.y,'silver-coin',l.box?.85:.55);
+     const s=draw('l'+l.id,l.x,l.y,'silver-coin',l.box?.85:.44);
      if(l.box)s.setTint(0xffbd52);
    }
    for(const [k,s] of sprites)if(!keys.has(k)){

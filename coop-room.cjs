@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
-const {enemyMarchFactor,mercenaryPosition,waveSpawnGroup,ordinarySpawnRate,combatDropCoins,xpAfterCombatDrop,arena,medicTreatmentRange,medicTreatmentInterval,medicNeedlePower,medicId,medicPulseCount,medicPulseAmount,medicineGear,treatmentAmount,treatmentPulses,equipmentSpeedFactor,itemSaleValue,canEquipItem,equippedCount,equipmentCapacity,wildBeasts,wildlifeArrivals,takeWildlife,eliteArrivalTimes,spawnDueElite,delayNextElite,recruitMercenary,campaigns,recruitOffer,villageEnemy,troops,commanders,items,finalWave,startFinalGuards,stepFinalGuards,waveDurationSeconds,tier,refitPrice,refreshPrice,pick,distance}=require('./rules');
+const {enemyMarchFactor,mercenaryPosition,waveSpawnGroup,ordinarySpawnRate,combatDropCoins,xpAfterCombatDrop,arena,medicTreatmentRange,medicTreatmentInterval,medicNeedlePower,medicId,medicPulseCount,medicPulseAmount,medicineGear,treatmentAmount,treatmentPulses,equipmentSpeedFactor,itemSaleValue,canEquipItem,equippedCount,equipmentCapacity,wildBeasts,wildlifeArrivals,takeWildlife,eliteArrivalTimes,spawnDueElite,delayNextElite,recruitMercenary,campaigns,ensureOwnedTroopOffer,recruitOffer,villageEnemy,troops,commanders,items,finalWave,startFinalGuards,stepFinalGuards,waveDurationSeconds,tier,refitPrice,refreshPrice,pick,distance}=require('./rules');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 function move(a,b,amount){
   const d=distance(a,b);if(!d)return;
@@ -46,6 +46,7 @@ function roll(r,p){
    const q=merc?tier(r.wave,p.luck):items[id][1];
    offers[i]={merc,id,q,price:refitPrice(merc,id,q,r.wave),lock:false};if(merc)m++;else n++;
  }
+ ensureOwnedTroopOffer(offers,p.army,troops.map((_,id)=>id),p.ownedTroopMisses??={},r.wave,p.luck);
  p.offers=offers;
 }
 function recycleFullBagBoxes(p,wave){

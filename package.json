@@ -4,6 +4,6 @@
   },
   "scripts": {
     "start": "node coop-server.cjs",
-    "test": "node --test coop-ws.test.cjs"
+    "test": "node --test coop-ws.test.cjs coop-core.test.cjs"
   }
 }

@@ -2,6 +2,8 @@ function installCoop(scene){
  const key='greyflag.coop.session';
  let session=null,state=null,timer=0,pending=null,menuKey='',lastEffect=0,running=false;
  let socket=null,inputTimer=0,retry=500,lastPing=0;
+ let p2p=null;
+ const browserHost=location.hostname.endsWith('.github.io')||new URLSearchParams(location.search).get('transport')==='p2p';
  const sprites=new Map();
  const status=document.createElement('output');
  status.className='coop-status';status.hidden=true;$('field').append(status);
@@ -11,14 +13,15 @@ function installCoop(scene){
  exit.onclick=()=>{
    if(!session)return;
    const action={type:'leave',seq:Math.max(state?.seq||0,pending?.seq||0)+1,rev:state?.revision||0};
-   fetch('/room',{method:'POST',headers:{'Content-Type':'application/json'},
+   if(p2p){p2p.send({type:'input',dx:0,dy:0,action});p2p.close(true);p2p=null;}
+   else fetch('/room',{method:'POST',headers:{'Content-Type':'application/json'},
      body:JSON.stringify({...session,action}),keepalive:true}).catch(()=>{});
    stop();
  };
  const panel=(...args)=>scene.panel(...args);
  function stop(){
    exit.hidden=true;clearTimeout(timer);clearInterval(inputTimer);session=null;pending=null;state=null;menuKey='';lastEffect=0;
-   const old=socket;socket=null;if(old)old.close();local=null;received=0;interval=65;roundTrip=0;retry=500;
+   const old=socket;socket=null;if(old)old.close();if(p2p){p2p.close();p2p=null;}local=null;received=0;interval=65;roundTrip=0;retry=500;
    scene.fallenEnemies.clear(true,true);sessionStorage.removeItem(key);for(const s of sprites.values())s.destroy();sprites.clear();
    status.hidden=true;scene.resetStick();scene.hero=null;scene.mode='title';scene.hud();
    $('modal').hidden=true;$('cover').hidden=false;$('wave').textContent='';
@@ -52,8 +55,8 @@ function installCoop(scene){
    async function invite(){
      const number=code.textContent;
      const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-     const url=new URL(location.href);url.search='';url.searchParams.set('coop','1');url.searchParams.set('room',number);
-     const text=local?number:url.href;
+     const url=new URL(location.href);url.search='';url.searchParams.set('coop','1');url.searchParams.set('room',number);if(browserHost)url.searchParams.set('transport','p2p');
+     const text=local&&!browserHost?number:url.href;
      try{
        if(!navigator.clipboard?.writeText)throw Error();
        await navigator.clipboard.writeText(text);
@@ -92,9 +95,23 @@ function installCoop(scene){
      if(op==='join'&&!/^\d{6}$/.test(input.value)){m.querySelector('p').textContent='请输入六位数字';return}
      running=true;
      try{
-       const r=await api({op,code:input.value,hero:'banner',mount:new URLSearchParams(location.search).get('mount')||scene.camp.data.mount});
-       session={code:r.code,token:r.token};sessionStorage.setItem(key,JSON.stringify(session));
-       state=r.state;paint();connect();
+       const mount=new URLSearchParams(location.search).get('mount')||scene.camp.data.mount;
+       if(browserHost){
+         if(!globalThis.AshenP2P)throw Error('P2P 模块不可用');
+         const notify=text=>{if(!session){const hint=m.querySelector('p');if(hint)hint.textContent=text}else{status.hidden=false;status.textContent=text}};
+         p2p=await AshenP2P.start(op,input.value,mount,packet=>{
+           if(!p2p||!session)return;
+           if(packet.type==='error'){stop();showLobby(packet.error);return}
+           if(packet.type==='pong'){if(Number.isFinite(packet.ping))roundTrip=performance.now()-packet.ping;return}
+           if(packet.type==='snapshot'){state=packet.state;if(pending&&state.seq>=pending.seq)pending=null;paint()}
+         },notify);
+         state=p2p.initial;session={code:state.code,p2p:true};lastPing=0;
+         paint();sendInput();inputTimer=setInterval(sendInput,1000/30);
+       }else{
+         const r=await api({op,code:input.value,hero:'banner',mount});
+         session={code:r.code,token:r.token};sessionStorage.setItem(key,JSON.stringify(session));
+         state=r.state;paint();connect();
+       }
      }catch(e){showLobby(e.message)}finally{running=false}
    }
    const actions=node('div','party-entry-actions');m.append(actions);
@@ -103,9 +120,7 @@ function installCoop(scene){
    scene.button(actions,'返回',()=>{if(!running)stop()}).className='party-back';
  }
  $('coop-entry').onclick=()=>{
-   if(location.hostname.endsWith('.github.io')){
-     panel('局域网合作','两台设备连接同一路由器后，请打开房主电脑的局域网地址，端口为 8767。',true,stop);return;
-   }
+   if(browserHost){showLobby('P2P 房主联机 · 创建房间或输入六位房间号。');return;}
    if(location.port==='8766'){const url=new URL(location.href);url.port='8767';url.search='';url.searchParams.set('coop','1');url.searchParams.set('mount',scene.camp.data.mount||'');location.href=url.href;return}
    showLobby();
  };
@@ -247,7 +262,7 @@ function installCoop(scene){
    const p=state.players[state.you],other=state.players[1-state.you],me=state.me;
    $('field').classList.add('cooperative');
    status.hidden=state.phase==='lobby';exit.hidden=!['fight','refit'].includes(state.phase);
-   showText(status,'房间 '+state.code+' · '+(state.you+1)+'P'+(roundTrip?' · RTT '+Math.round(roundTrip)+'ms':'')+(other&&!other.online?' · 等待队友重连':''));
+   showText(status,(p2p?(state.you===0?'P2P 房主 ':'P2P 队友 '):'房间 ')+state.code+' · '+(state.you+1)+'P'+(roundTrip?' · RTT '+Math.round(roundTrip)+'ms':'')+(other&&!other.online?' · 等待队友重连':''));
    if(state.phase==='fight'){
      showBattlefield(scene,'border');
      scene.mode='coopFight';$('modal').hidden=true;$('cover').hidden=true;$('battle-hud').hidden=false;menuKey='';
@@ -321,14 +336,14 @@ function installCoop(scene){
  }
  // The input stream and authoritative snapshots are independent.
  function sendInput(){
-   if(!session||!socket||socket.readyState!==WebSocket.OPEN||!state)return;
+   if(!session||!state||(!p2p&&(!socket||socket.readyState!==WebSocket.OPEN)))return;
    // Do not queue stale movement behind a congested reliable connection.
-   if(socket.bufferedAmount>16384)return;
+   if(!p2p&&socket.bufferedAmount>16384)return;
    const now=performance.now();
    lastInput=state.phase==='fight'?input():{x:0,y:0};
    const message={type:'input',dx:lastInput.x,dy:lastInput.y,action:pending};
    if(now-lastPing>=1000||!lastPing){message.ping=now;lastPing=now;}
-   socket.send(JSON.stringify(message));
+   if(p2p)p2p.send(message);else socket.send(JSON.stringify(message));
  }
  function connect(){
    if(!session)return;
@@ -375,7 +390,9 @@ function installCoop(scene){
    };
  }
  scene.bondCounts=troops.map(()=>0);
- if(!location.hostname.endsWith('.github.io')){
+ if(browserHost){
+   if(new URLSearchParams(location.search).has('coop'))setTimeout(()=>$('coop-entry').click(),0);
+ }else{
    try{session=JSON.parse(sessionStorage.getItem(key))}catch{}
    if(session){exit.hidden=false;setTimeout(connect,0)}
    else if(new URLSearchParams(location.search).has('coop'))setTimeout(()=>$('coop-entry').click(),0);

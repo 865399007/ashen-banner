@@ -31,3 +31,8 @@ P2P 默认使用 PeerJS 1.5.5（固定版本 CDN，按需加载）和 PeerJS Clo
 ### 联机攻击表现
 
 联机权威战斗事件会携带攻击者、目标与武器信息。客户端据此驱动指挥官挥击帧、佣兵短促攻击动作，以及与武器类型对应的命中特效。此层为表现同步，不改变服务器伤害结算。
+
+
+### P2P / TURN 线路显示
+
+连接建立后，客户端读取 WebRTC 的 RTCPeerConnection.getStats()，检查当前选中的 ICE candidate pair。任一端 candidateType 为 relay 时显示“TURN 中继”；host/srflx/prflx 等非 relay pair 显示“P2P 直连”。线路状态显示在房间状态栏，ICE 尚未选定 candidate pair 时显示“线路检测中”。这是浏览器报告的实际选中路径，不是根据配置猜测。

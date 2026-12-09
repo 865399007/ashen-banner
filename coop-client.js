@@ -2,7 +2,7 @@ function installCoop(scene){
  const key='greyflag.coop.session';
  let session=null,state=null,timer=0,pending=null,menuKey='',lastEffect=0,running=false;
  let socket=null,inputTimer=0,retry=500,lastPing=0;
- let p2p=null;
+ let p2p=null,networkRoute=null;
  const browserHost=location.hostname.endsWith('.github.io')||new URLSearchParams(location.search).get('transport')==='p2p';
  const sprites=new Map();
  const status=document.createElement('output');
@@ -21,7 +21,7 @@ function installCoop(scene){
  const panel=(...args)=>scene.panel(...args);
  function stop(){
    exit.hidden=true;clearTimeout(timer);clearInterval(inputTimer);session=null;pending=null;state=null;menuKey='';lastEffect=0;
-   const old=socket;socket=null;if(old)old.close();if(p2p){p2p.close();p2p=null;}local=null;received=0;interval=65;roundTrip=0;retry=500;
+   const old=socket;socket=null;if(old)old.close();if(p2p){p2p.close();p2p=null;}networkRoute=null;local=null;received=0;interval=65;roundTrip=0;retry=500;
    scene.fallenEnemies.clear(true,true);sessionStorage.removeItem(key);for(const s of sprites.values())s.destroy();sprites.clear();
    status.hidden=true;scene.resetStick();scene.hero=null;scene.mode='title';scene.hud();
    $('modal').hidden=true;$('cover').hidden=false;$('wave').textContent='';
@@ -104,7 +104,10 @@ function installCoop(scene){
            if(packet.type==='error'){stop();showLobby(packet.error);return}
            if(packet.type==='pong'){if(Number.isFinite(packet.ping))roundTrip=performance.now()-packet.ping;return}
            if(packet.type==='snapshot'){state=packet.state;if(pending&&state.seq>=pending.seq)pending=null;paint()}
-         },notify);
+         },notify,route=>{
+           networkRoute=route;
+           if(state&&p2p)paint();
+         });
          state=p2p.initial;session={code:state.code,p2p:true};lastPing=0;
          paint();sendInput();inputTimer=setInterval(sendInput,1000/30);
        }else{
@@ -294,8 +297,9 @@ function installCoop(scene){
  function paint(){
    const p=state.players[state.you],other=state.players[1-state.you],me=state.me;
    $('field').classList.add('cooperative');
-   status.hidden=state.phase==='lobby';exit.hidden=!['fight','refit'].includes(state.phase);
-   showText(status,(p2p?(state.you===0?'P2P 房主 ':'P2P 队友 '):'房间 ')+state.code+' · '+(state.you+1)+'P'+(roundTrip?' · RTT '+Math.round(roundTrip)+'ms':'')+(other&&!other.online?' · 等待队友重连':''));
+   status.hidden=state.phase==='lobby'&&!p2p;exit.hidden=!['fight','refit'].includes(state.phase);
+   const routeLabel=p2p?(networkRoute?.mode==='turn'?' · TURN 中继':networkRoute?.mode==='direct'?' · P2P 直连':' · 线路检测中'):'';
+   showText(status,(p2p?(state.you===0?'P2P 房主 ':'P2P 队友 '):'房间 ')+state.code+' · '+(state.you+1)+'P'+routeLabel+(roundTrip?' · RTT '+Math.round(roundTrip)+'ms':'')+(other&&!other.online?' · 等待队友重连':''));
    if(state.phase==='fight'){
      showBattlefield(scene,'border');
      scene.mode='coopFight';$('modal').hidden=true;$('cover').hidden=true;$('battle-hud').hidden=false;menuKey='';

@@ -39,13 +39,58 @@
    if(typeof raw!=='string'||raw.length>1000000)return null;
    try{const p=JSON.parse(raw);return p&&typeof p==='object'&&!Array.isArray(p)?p:null}catch{return null}
  }
+ // Read the ICE-selected candidate pair from RTCPeerConnection stats.
+ // A selected relay candidate means TURN is actually carrying the traffic;
+ // host/srflx/prflx pairs are direct peer-to-peer paths.
+ function watchRoute(conn,onRoute){
+   let stopped=false,busy=false,last='';
+   const reportRoute=route=>{
+     const key=JSON.stringify(route);
+     if(key!==last){last=key;if(typeof onRoute==='function')onRoute(route)}
+   };
+   reportRoute({mode:'checking'});
+   async function inspect(){
+     if(stopped||busy)return;busy=true;
+     try{
+       const pc=conn.peerConnection;
+       if(!pc?.getStats)return;
+       const stats=await pc.getStats();
+       let pair=null;
+       for(const item of stats.values()){
+         if(item.type==='transport'&&item.selectedCandidatePairId){
+           pair=stats.get(item.selectedCandidatePairId);
+           if(pair)break;
+         }
+       }
+       if(!pair){
+         const pairs=[...stats.values()].filter(item=>item.type==='candidate-pair'&&item.state==='succeeded');
+         pair=pairs.find(item=>item.selected)||pairs.find(item=>item.nominated)||
+           pairs.sort((a,b)=>((b.bytesSent||0)+(b.bytesReceived||0))-((a.bytesSent||0)+(a.bytesReceived||0)))[0];
+       }
+       if(!pair?.localCandidateId||!pair?.remoteCandidateId)return;
+       const local=stats.get(pair.localCandidateId),remote=stats.get(pair.remoteCandidateId);
+       if(!local||!remote)return;
+       const localType=local.candidateType||'unknown',remoteType=remote.candidateType||'unknown';
+       const mode=localType==='relay'||remoteType==='relay'?'turn':'direct';
+       reportRoute({
+         mode,localType,remoteType,
+         rtt:Number.isFinite(pair.currentRoundTripTime)?Math.round(pair.currentRoundTripTime*1000):null
+       });
+     }catch{}finally{busy=false}
+   }
+   const timer=setInterval(inspect,2000);
+   conn.on('iceStateChanged',inspect);
+   conn.on('open',inspect);
+   inspect();
+   return ()=>{stopped=true;clearInterval(timer)};
+ }
  function copy(v){return JSON.parse(JSON.stringify(v))}
  function validMount(id){return mountRoster.find(m=>m.id===id)?.id||null}
  function apply(core,r,p,b){
    p.seen=Date.now();p.dx=clamp(b.dx);p.dy=clamp(b.dy);
    if(b.action&&typeof b.action.type==='string')core.action(r,p,b.action);
  }
- function host(peer,roomCode,mount,onPacket,onStatus){
+ function host(peer,roomCode,mount,onPacket,onStatus,onRoute){
    const core=globalThis.AshenCoopCore,r=core.room(roomCode),self=core.player('banner',0);
    self.mount=validMount(mount);r.players.push(self);
    let closed=false,guest=null,guestToken=null,guestPlayer=null,last=performance.now(),carry=0,lastPush=0;
@@ -60,11 +105,12 @@
    function accept(conn){
      if(closed||conn.label!=='ashen-coop-v1'||pendingConnections.size>=4){conn.close();return}
      pendingConnections.add(conn);
-     let authenticated=false,count=0,windowStart=Date.now();
+     let authenticated=false,count=0,windowStart=Date.now(),stopRoute=null;
      const timeout=setTimeout(()=>{if(!authenticated)conn.close()},8000);
+     conn.on('open',()=>{stopRoute?.();stopRoute=watchRoute(conn,onRoute)});
      conn.on('error',()=>conn.close());
      conn.on('close',()=>{
-       clearTimeout(timeout);pendingConnections.delete(conn);
+       stopRoute?.();clearTimeout(timeout);pendingConnections.delete(conn);
        if(guest===conn){guest=null;if(guestPlayer){guestPlayer.dx=guestPlayer.dy=0;guestPlayer.seen=Date.now()-3000}}
      });
      conn.on('data',raw=>{
@@ -118,13 +164,13 @@
      }
    };
  }
- async function guest(peer,roomCode,mount,onPacket,onStatus){
+ async function guest(peer,roomCode,mount,onPacket,onStatus,onRoute){
    const token=crypto.randomUUID();
-   let conn=null,closed=false,first=true,retryTimer=0,deadline=0,initialResolve,initialReject,lastMessage=0;
+   let conn=null,closed=false,first=true,retryTimer=0,deadline=0,initialResolve,initialReject,lastMessage=0,stopRoute=null;
    const initial=new Promise((resolve,reject)=>{initialResolve=resolve;initialReject=reject});
    const initialTimeout=setTimeout(()=>{if(first){initialReject(new Error('20秒内未收到房主的 P2P 确认。请确认房主已创建房间并保持页面打开；若房主在线，可能是 NAT 穿透失败，需要配置 TURN 中继。'));close()}},20000);
    function close(leave=false){
-     if(closed)return;closed=true;clearTimeout(retryTimer);clearTimeout(initialTimeout);clearInterval(watchdog);
+     if(closed)return;closed=true;clearTimeout(retryTimer);clearTimeout(initialTimeout);clearInterval(watchdog);stopRoute?.();
      setTimeout(()=>peer.destroy(),leave?250:0);
    }
    function reconnect(){
@@ -143,7 +189,7 @@
      catch{reconnect();return}
      conn=c;lastMessage=Date.now();
      const current=()=>!closed&&conn===c;
-     c.on('open',()=>{if(current())safeSend(c,{type:'hello',version,token,mount},true)});
+     c.on('open',()=>{if(current()){stopRoute?.();stopRoute=watchRoute(c,onRoute);safeSend(c,{type:'hello',version,token,mount},true)}});
      c.on('data',raw=>{
        if(!current())return;const p=parse(raw);if(!p)return;lastMessage=Date.now();
        if(p.type==='error'){
@@ -156,7 +202,7 @@
        }
        if(!first)onPacket(p);
      });
-     c.on('close',()=>{if(current())reconnect()});
+     c.on('close',()=>{if(current()){stopRoute?.();stopRoute=null;reconnect()}});
      c.on('error',()=>{if(current())reconnect()});
    }
    peer.on('disconnected',()=>{if(!closed)try{peer.reconnect()}catch{}});
@@ -175,20 +221,20 @@
    return {initial:state,send:b=>safeSend(conn,b, b.action?.type==='leave'),close};
  }
  globalThis.AshenP2P={
-   async start(op,roomCode,mount,onPacket,onStatus){
+   async start(op,roomCode,mount,onPacket,onStatus,onRoute){
      if(!globalThis.RTCPeerConnection||!globalThis.crypto?.randomUUID)throw Error('P2P 需要 HTTPS 安全环境及支持 WebRTC 的浏览器');
      onStatus('正在连接信令服务…');
      const Peer=await loadPeer();
      if(op==='create'){
        for(let i=0;i<4;i++){
          const id=code();
-         try{return host(await peerOpen(Peer,prefix+id),id,mount,onPacket,onStatus)}
+         try{return host(await peerOpen(Peer,prefix+id),id,mount,onPacket,onStatus,onRoute)}
          catch(e){if(e.type!=='unavailable-id')throw e}
        }
        throw Error('房间号冲突，请重试');
      }
      if(!/^\d{6}$/.test(roomCode))throw Error('请输入六位房间号');
-     return guest(await peerOpen(Peer),roomCode,mount,onPacket,onStatus);
+     return guest(await peerOpen(Peer),roomCode,mount,onPacket,onStatus,onRoute);
    }
  };
 })();

@@ -99,7 +99,10 @@
      const now=performance.now(),wall=Date.now();
      if(document.hidden){last=now;carry=0;return}
      // Stop stale inputs promptly; keep the existing 2.5s disconnect pause.
-     for(const p of r.players)if(wall-p.seen>400)p.dx=p.dy=0;
+     // The host is local and has no network input packet to refresh its heartbeat.
+     // Refresh it every simulation loop or tick() pauses the whole room after 2.5s.
+     self.seen=wall;
+     for(const p of r.players)if(p!==self&&wall-p.seen>400)p.dx=p.dy=0;
      carry=Math.min(.25,carry+(now-last)/1000);last=now;
      const step=1/30;
      while(carry>=step){core.tick(r,step,wall);carry-=step}
@@ -119,7 +122,7 @@
    const token=crypto.randomUUID();
    let conn=null,closed=false,first=true,retryTimer=0,deadline=0,initialResolve,initialReject,lastMessage=0;
    const initial=new Promise((resolve,reject)=>{initialResolve=resolve;initialReject=reject});
-   const initialTimeout=setTimeout(()=>{if(first){initialReject(new Error('P2P 连接超时，可能需要 TURN 中继'));close()}},20000);
+   const initialTimeout=setTimeout(()=>{if(first){initialReject(new Error('20秒内未收到房主的 P2P 确认。请确认房主已创建房间并保持页面打开；若房主在线，可能是 NAT 穿透失败，需要配置 TURN 中继。'));close()}},20000);
    function close(leave=false){
      if(closed)return;closed=true;clearTimeout(retryTimer);clearTimeout(initialTimeout);clearInterval(watchdog);
      setTimeout(()=>peer.destroy(),leave?250:0);
@@ -159,7 +162,7 @@
    peer.on('disconnected',()=>{if(!closed)try{peer.reconnect()}catch{}});
    peer.on('error',e=>{
      if(closed)return;
-     if(e.type==='peer-unavailable'&&first){initialReject(new Error('房间不存在或房主已离开'));close()}
+     if(e.type==='peer-unavailable'&&first){initialReject(new Error('找不到该房间：请确认房主已先创建房间，且房间号正确。'));close()}
      else if(!conn?.open)reconnect();
    });
    const watchdog=setInterval(()=>{

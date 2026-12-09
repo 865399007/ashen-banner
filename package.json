@@ -1,5 +1,9 @@
 {
   "dependencies": {
     "ws": "^8.23.0"
+  },
+  "scripts": {
+    "start": "node coop-server.cjs",
+    "test": "node --test coop-ws.test.cjs"
   }
 }

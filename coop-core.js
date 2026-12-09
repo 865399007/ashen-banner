@@ -78,7 +78,14 @@ function changeItem(p,id,delta){
  return true;
 }
 function hit(r,p,a,e,damage){
- r.effects.push({id:++r.serial,x:e.x,y:e.y,fromX:a.x,fromY:a.y,weapon:a===p?commanders.banner.weapon:a.id,q:a.q||0,caster:a.id===medicId?'a'+p.index+'-'+p.army.indexOf(a):undefined,until:r.clock+.24});
+ const hero=a===p,slot=hero?-1:p.army.indexOf(a);
+ r.effects.push({
+   id:++r.serial,type:'attack',attackerType:hero?'hero':'mercenary',
+   attackerKey:hero?'p'+p.index:'a'+p.index+'-'+slot,owner:p.index,attackerSlot:slot,
+   hero,weapon:hero?commanders.banner.weapon:a.id,q:hero?0:(a.q||0),
+   targetId:e.id,x:e.x,y:e.y,fromX:a.x,fromY:a.y,
+   caster:a.id===medicId?'a'+p.index+'-'+slot:undefined,until:r.clock+.42
+ });
  if(a!==p&&a.id===medicId)damage*=medicNeedlePower(p.army.filter(unit=>unit.id===medicId).length);
  e.hp-=damage;
  if(e.hp>0)return;
@@ -92,7 +99,7 @@ function teamPulse(r,unit,owner){
    .sort((a,b)=>a.hp/a.max-b.hp/b.max)[0];
  if(!ally)return false;
  ally.hp=Math.min(ally.max,ally.hp+treatmentAmount(medicPulseAmount(unit.q,ally.hp,ally.max),owner.bag));
- r.effects.push({id:++r.serial,x:ally.x,y:ally.y,fromX:unit.x,fromY:unit.y,weapon:medicId,heal:true,caster:'a'+owner.index+'-'+owner.army.indexOf(unit),until:r.clock+.24});
+ r.effects.push({id:++r.serial,type:'heal',attackerType:'mercenary',attackerKey:'a'+owner.index+'-'+owner.army.indexOf(unit),owner:owner.index,attackerSlot:owner.army.indexOf(unit),x:ally.x,y:ally.y,fromX:unit.x,fromY:unit.y,weapon:medicId,heal:true,caster:'a'+owner.index+'-'+owner.army.indexOf(unit),until:r.clock+.42});
  return true;
 }
 function tick(r,dt,now=Date.now()){

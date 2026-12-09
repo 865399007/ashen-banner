@@ -136,6 +136,7 @@ function installCoop(scene){
    let s=sprites.get(key);
    if(!s){
      s=scene.add.image(x,y,texture).setOrigin(.5,.85).setScale(scale);
+     s.coopScaleX=scale;s.coopScaleY=scale;
      sprites.set(key,s);
    }else if(s.bannerCommander&&s.baseTexture!==texture){
      showCommanderPromotion(scene,s);
@@ -149,11 +150,25 @@ function installCoop(scene){
    if(moving&&s.bannerCommander){
      const strideDistance=s.walkFrames===MOUNT_WALK_FRAMES?MOUNT_STRIDE_DISTANCE:COMMANDER_STRIDE_DISTANCE;
      s.stride=((s.stride||0)+Math.hypot(dx,dy)/strideDistance)%1;
+   }
+   const swinging=s.bannerCommander&&now<(s.swingUntil||0);
+   const attacking=!s.bannerCommander&&now<(s.attackUntil||0);
+   if(swinging){
+     const frame=Math.min(commanderSwingAngles.length-1,Math.floor((now-s.swingAt)/30));
+     const base=scene.textures.get(s.baseTexture);
+     tex=moving&&base?.movingSwing?base.movingSwing(Math.floor(s.stride*s.walkFrames),frame):s.baseTexture+'swing'+frame;
+   }else if(moving&&s.bannerCommander){
      tex+='walk'+Math.floor(s.stride*s.walkFrames);
    }else if(moving&&(tex.startsWith('man')||tex.startsWith('wild-')))tex+='walk'+Math.floor(now/90)%WALK_FRAMES;
    else if(s.bannerCommander&&s.angle===0)tex=commanderIdleTexture(now,tex);
    if(now<s.redFlashUntil)tex=hitTexture(scene,tex,true);
-   if(moving){s.setPosition(x,y);if(Math.abs(dx)>.025)s.setFlipX(dx<0)}
+   const attackT=attacking?Math.max(0,Math.min(1,(now-s.attackAt)/150)):0;
+   const pulse=attacking?Math.sin(Math.PI*attackT):0;
+   const lunge=attacking?5*pulse:0;
+   s.setPosition(x+(s.attackDirX||0)*lunge,y+(s.attackDirY||0)*lunge);
+   if(attacking){
+     s.setScale((s.coopScaleX??s.scaleX)*(1+.09*pulse),(s.coopScaleY??s.scaleY)*(1-.06*pulse));
+   }else if(!s.bannerCommander){s.setScale(s.coopScaleX??s.scaleX,s.coopScaleY??s.scaleY)}
    if(s.pourUntil)tex=medicPose(s,s.baseTexture,tex,scene.time.now);
    if(s.texture.key!==tex)s.setTexture(tex);
    if(s.depth!==y)s.setDepth(y);
@@ -246,6 +261,18 @@ function installCoop(scene){
    }
    for(const f of state.effects){
      if(f.id<=lastEffect)continue;lastEffect=f.id;
+     const attacker=sprites.get(f.attackerKey)||(f.caster&&sprites.get(f.caster));
+     const target=sprites.get('e'+f.targetId);
+     if(attacker){
+       const tx=target?.x??f.x,ty=target?.y??f.y,dx=tx-attacker.x,dy=ty-attacker.y,length=Math.max(1,Math.hypot(dx,dy));
+       attacker.setFlipX(dx<0);
+       if(f.attackerType==='hero'){
+         attacker.swingAt=now;attacker.swingUntil=now+210;
+       }else{
+         attacker.attackAt=now;attacker.attackUntil=now+150;
+         attacker.attackDirX=dx/length;attacker.attackDirY=dy/length;
+       }
+     }
      const caster=f.caster&&sprites.get(f.caster);
      if(f.weapon===medicId&&caster){
        medicEffect(scene,caster,caster.baseTexture,f,!!f.heal);continue;
@@ -253,8 +280,10 @@ function installCoop(scene){
      if(f.weapon===medicId){
        needleTrail(scene,{x:f.fromX,y:f.fromY},f);continue;
      }
-     scene.weaponEffect({id:f.weapon,q:f.q,s:{x:f.fromX,y:f.fromY,height:64,scaleY:.38}},
-       {s:{x:f.x,y:f.y,height:64,scaleY:.33}});
+     const source=attacker||{x:f.fromX,y:f.fromY,height:64,scaleY:.38};
+     const victim=target||{x:f.x,y:f.y,height:64,scaleY:.33};
+     // Pass real Phaser sprites so weapon effects inherit their actual size and scale.
+     scene.weaponEffect({id:f.weapon,q:f.q,hero:f.attackerType==='hero',s:source}, {s:victim});
    }
  }
  function showText(node,value){if(node.textContent!==value)node.textContent=value}

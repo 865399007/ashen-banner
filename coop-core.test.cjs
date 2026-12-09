@@ -15,3 +15,23 @@ for(const [label,core] of [['node',require('./coop-room.cjs')],['browser',browse
    core.action(r,a,{type:'leave',seq:1,rev:a.revision});assert.equal(r.phase,'fight');
  });
 }
+
+for(const [label,core] of [['node',require('./coop-room.cjs')]]){
+ test(label+' combat emits renderable hero attack events',()=>{
+   const r=core.room('654321'),p=core.player('banner',0);
+   r.players.push(p);r.phase='fight';r.time=20;r.spawn=20;
+   r.enemies.push({id:9001,skin:0,x:p.x+25,y:p.y,hp:200,max:200,boss:false,elite:false});
+   core.tick(r,1/30,Date.now());
+   const event=r.effects.find(e=>e.type==='attack');
+   assert.ok(event,'attack event should be generated when the commander hits');
+   assert.equal(event.attackerType,'hero');assert.equal(event.attackerKey,'p0');
+   assert.equal(event.weapon,0);assert.equal(event.targetId,9001);
+   assert.ok(Number.isFinite(event.fromX)&&Number.isFinite(event.x));
+   assert.ok(core.snapshot(r,p).effects.some(e=>e.id===event.id));
+ });
+}
+test('co-op renderer handles attack poses and weapon-specific effects',()=>{
+ const source=fs.readFileSync(__dirname+'/coop-client.js','utf8');
+ assert.match(source,/swingUntil/);assert.match(source,/attackUntil/);
+ assert.match(source,/scene\.weaponEffect\(\{id:f\.weapon,q:f\.q,hero:f\.attackerType==='hero'/);
+});

@@ -22,9 +22,10 @@
    return new Promise((resolve,reject)=>{
      const options=globalThis.ASHEN_P2P_OPTIONS||{};
      const peer=id?new Peer(id,options):new Peer(options);
-     const timeout=setTimeout(()=>{peer.destroy();reject(new Error('连接信令服务超时'))},12000);
-     peer.on('error',e=>{clearTimeout(timeout);if(!peer.open){peer.destroy();reject(e)}});
-     peer.on('open',()=>{clearTimeout(timeout);resolve(peer)});
+     let settled=false;
+     const timeout=setTimeout(()=>{settled=true;peer.destroy();reject(new Error('连接信令服务超时'))},12000);
+     peer.on('error',e=>{if(settled)return;settled=true;clearTimeout(timeout);peer.destroy();reject(e)});
+     peer.on('open',()=>{if(settled)return;settled=true;clearTimeout(timeout);resolve(peer)});
    });
  }
  function code(){return String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000)}
@@ -162,7 +163,9 @@
      else if(!conn?.open)reconnect();
    });
    const watchdog=setInterval(()=>{
-     if(!closed&&Date.now()-lastMessage>4000)reconnect();
+     if(closed||first)return;
+     if(deadline&&Date.now()>deadline){onPacket({type:'error',error:'房主连接已中断，请重新创建房间'});close();return}
+     if(Date.now()-lastMessage>(conn?.open?5000:12000))reconnect();
    },1000);
    connect();
    const state=await initial;

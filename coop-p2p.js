@@ -139,7 +139,7 @@
      if(!peer.open){try{if(peer.disconnected)peer.reconnect()}catch{}reconnect();return}
      const old=conn;conn=null;if(old)old.close();
      let c;
-     try{c=peer.connect(prefix+roomCode,{label:'ashen-coop-v1',serialization:'none',reliable:true})}
+     try{c=peer.connect(prefix+roomCode,{label:'ashen-coop-v1',serialization:'raw',reliable:true})}
      catch{reconnect();return}
      conn=c;lastMessage=Date.now();
      const current=()=>!closed&&conn===c;

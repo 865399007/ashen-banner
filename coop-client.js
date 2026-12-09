@@ -167,8 +167,12 @@ function installCoop(scene){
    const lunge=attacking?5*pulse:0;
    s.setPosition(x+(s.attackDirX||0)*lunge,y+(s.attackDirY||0)*lunge);
    if(attacking){
+     s.setFlipX((s.attackDirX||0)<0);
      s.setScale((s.coopScaleX??s.scaleX)*(1+.09*pulse),(s.coopScaleY??s.scaleY)*(1-.06*pulse));
-   }else if(!s.bannerCommander){s.setScale(s.coopScaleX??s.scaleX,s.coopScaleY??s.scaleY)}
+   }else if(!s.bannerCommander){
+     if(moving&&Math.abs(dx)>.025)s.setFlipX(dx<0);
+     s.setScale(s.coopScaleX??s.scaleX,s.coopScaleY??s.scaleY);
+   }else if(!swinging&&moving&&Math.abs(dx)>.025)s.setFlipX(dx<0);
    if(s.pourUntil)tex=medicPose(s,s.baseTexture,tex,scene.time.now);
    if(s.texture.key!==tex)s.setTexture(tex);
    if(s.depth!==y)s.setDepth(y);

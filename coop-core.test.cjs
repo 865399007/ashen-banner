@@ -19,7 +19,7 @@ for(const [label,core] of [['node',require('./coop-room.cjs')],['browser',browse
 for(const [label,core] of [['node',require('./coop-room.cjs')]]){
  test(label+' combat emits renderable hero attack events',()=>{
    const r=core.room('654321'),p=core.player('banner',0);
-   r.players.push(p);r.phase='fight';r.time=20;r.spawn=20;
+   r.players.push(p);r.phase='fight';r.time=20;r.spawn=20;r.eliteArrivals=[];r.wildlifeArrivals=[];
    r.enemies.push({id:9001,skin:0,x:p.x+25,y:p.y,hp:200,max:200,boss:false,elite:false});
    core.tick(r,1/30,Date.now());
    const event=r.effects.find(e=>e.type==='attack');
